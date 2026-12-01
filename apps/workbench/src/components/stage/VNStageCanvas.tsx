@@ -30,6 +30,8 @@ export interface VNStageCanvasProps {
   status?: string
   hideUI?: boolean
   compact?: boolean
+  typewriter?: boolean
+  fastForward?: boolean
   onStageClick?: () => void
   className?: string
 }
@@ -82,17 +84,57 @@ export function VNStageCanvas({
   status,
   hideUI = false,
   compact = false,
+  typewriter = false,
+  fastForward = false,
   onStageClick,
   className = '',
 }: VNStageCanvasProps) {
   const [bgLoaded, setBgLoaded] = useState(false)
   const [bgError, setBgError] = useState(false)
   const [charImageError, setCharImageError] = useState<Record<string, boolean>>({})
+  const [typedLen, setTypedLen] = useState(0)
+
+  const fullText = textDisplay?.text ?? ''
+  const typewriterActive = typewriter && !compact && !fastForward && fullText.length > 0
 
   useEffect(() => {
     setBgLoaded(false)
     setBgError(false)
   }, [bgId, projectId])
+
+  useEffect(() => {
+    if (!typewriterActive) {
+      setTypedLen(fullText.length)
+      return
+    }
+    setTypedLen(0)
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let pos = 0
+
+    const tick = () => {
+      pos++
+      setTypedLen(pos)
+      if (pos >= fullText.length) return
+      const tail = fullText.slice(Math.max(0, pos - 2), pos)
+      const delay = tail === '……' || tail === '——' ? 250 : 24
+      timer = setTimeout(tick, delay)
+    }
+
+    timer = setTimeout(tick, 24)
+    return () => {
+      if (timer) clearTimeout(timer)
+    }
+  }, [fullText, typewriterActive])
+
+  const visibleText = typewriterActive ? fullText.slice(0, typedLen) : fullText
+
+  const handleContainerClick = () => {
+    if (typewriterActive && typedLen < fullText.length) {
+      setTypedLen(fullText.length)
+      return
+    }
+    onStageClick?.()
+  }
 
   const cameraClass =
     cameraEffect === 'shake_heavy'
@@ -127,7 +169,7 @@ export function VNStageCanvas({
 
   return (
     <div
-      onClick={onStageClick}
+      onClick={handleContainerClick}
       className={`relative w-full aspect-video bg-slate-900 overflow-hidden select-none rounded-xl ${cameraClass} ${
         onStageClick ? 'cursor-pointer' : ''
       } ${className}`}
@@ -302,7 +344,7 @@ export function VNStageCanvas({
                     : 'text-white'
             }`}
           >
-            {textDisplay.text}
+            {visibleText}
           </p>
         </div>
       )}

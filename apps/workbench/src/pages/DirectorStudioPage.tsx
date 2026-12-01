@@ -11,11 +11,13 @@ import {
   ChevronDown,
   ChevronRight,
   Stethoscope,
+  BookOpen,
   X,
 } from 'lucide-react'
 import type { VNScript, VNStep } from '@novel2gal/core'
 import { sceneService } from '@/services/scenes'
 import { chapterService } from '@/services/chapters'
+import { configService } from '@/services/config'
 import { useRunChapter } from '@/hooks/useChapters'
 import { useAutoExport } from '@/hooks/useAutoExport'
 import { ScenePreview } from '@/components/editor/ScenePreview'
@@ -42,7 +44,13 @@ export function DirectorStudioPage() {
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null)
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(paramSceneId ?? null)
   const [diagnosticOpen, setDiagnosticOpen] = useState(false)
+  const [showSourcePanel, setShowSourcePanel] = useState(false)
   const [diagTab, setDiagTab] = useState<'fidelity' | 'narrative' | 'attribution'>('fidelity')
+  const { data: configV2 } = useQuery({
+    queryKey: queryKeys.configV2,
+    queryFn: configService.getV2,
+    staleTime: 30_000,
+  })
 
   useEffect(() => {
     if (paramSceneId) {
@@ -87,7 +95,7 @@ export function DirectorStudioPage() {
   const { data: narrativeResult } = useQuery({
     queryKey: queryKeys.narrative(projectId, selectedChapterId),
     queryFn: () => sceneService.getNarrativeResult(projectId!, selectedChapterId!),
-    enabled: diagnosticOpen && diagTab === 'narrative' && !!projectId && !!selectedChapterId,
+    enabled: (showSourcePanel || (diagnosticOpen && diagTab === 'narrative')) && !!projectId && !!selectedChapterId,
   })
   const { data: attributionResult } = useQuery({
     queryKey: queryKeys.attribution(projectId, selectedChapterId),
@@ -258,6 +266,18 @@ export function DirectorStudioPage() {
 
         <div className="ml-auto flex items-center gap-2">
           <button
+            onClick={() => setShowSourcePanel((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
+              showSourcePanel
+                ? 'bg-amber-500/15 border-amber-400/50 text-deep-purple font-medium'
+                : 'border-border hover:bg-muted text-muted-foreground'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            原文对照
+          </button>
+
+          <button
             onClick={() => setDiagnosticOpen(!diagnosticOpen)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               diagnosticOpen
@@ -271,7 +291,20 @@ export function DirectorStudioPage() {
 
           {selectedChapterId && (
             <button
-              onClick={() => runChapter.mutate(selectedChapterId)}
+              onClick={() => {
+                if (configV2) {
+                  const dirConn = configV2.connections.find((c) => c.id === configV2.roleSlots.textDirector.connectionId)
+                  const isLocal = dirConn?.providerKind === 'local-sft' || dirConn?.providerKind === 'ollama'
+                  if (!dirConn || !dirConn.enabled || (!isLocal && !dirConn.apiKey?.trim())) {
+                    toast.errorWithAction('主脑文本槽位未启用或缺少 API Key，无法启动重跑', {
+                      label: '前往模型配置',
+                      to: '/config',
+                    })
+                    return
+                  }
+                }
+                runChapter.mutate(selectedChapterId)
+              }}
               disabled={runChapter.isPending}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs hover:bg-muted disabled:opacity-50"
             >
@@ -395,7 +428,7 @@ export function DirectorStudioPage() {
           )}
         </div>
 
-        {/* Right: Complete IR v1.1 Properties Panel */}
+        {/* Right: Complete IR v1.2 Properties Panel */}
         <div className="w-80 border-l border-border shrink-0 bg-card/50">
           <PropertiesPanel
             step={steps[selectedIndex]}
@@ -404,6 +437,46 @@ export function DirectorStudioPage() {
             onReplace={(nextStep) => replaceStep(selectedIndex, nextStep)}
           />
         </div>
+
+        {/* Source Text Comparison Drawer / Column */}
+        {showSourcePanel && (
+          <div className="w-80 border-l border-border shrink-0 bg-card flex flex-col">
+            <div className="px-3 py-2 border-b border-border flex items-center justify-between">
+              <span className="text-xs font-semibold text-deep-purple flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+                原文单元对照
+              </span>
+              <button onClick={() => setShowSourcePanel(false)} className="p-1 rounded hover:bg-muted">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+              {(!narrativeResult || narrativeResult.units.length === 0) && (
+                <p className="text-muted-foreground text-center py-6">暂无原文解析单元</p>
+              )}
+              {narrativeResult?.units.map((u) => {
+                const activeIds: string[] = (steps[selectedIndex] as any)?.sourceUnitIds ?? []
+                const isHit = activeIds.includes(u.unitId)
+                return (
+                  <div
+                    key={u.unitId}
+                    className={`p-2 rounded-xl border transition-colors ${
+                      isHit
+                        ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-sm'
+                        : 'bg-muted/30 border-border/60 text-muted-foreground'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[10px] mb-1">
+                      <span className="font-mono">{u.unitId}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/80 text-deep-purple">{u.type}</span>
+                    </div>
+                    <p className="leading-relaxed">{u.originalText}</p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Collapsible Diagnostic Drawer */}
         {diagnosticOpen && (

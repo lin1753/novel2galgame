@@ -1486,6 +1486,8 @@ apps/workbench       ✅ vite build
 | **Phase 3** | IR v1.2 Schema（`bgm`、`reset`、`timeOfDay`、`atmosphere`）、`dialogue-splitter.ts` 0-Token 引号栈与引导语剥离、2500 字滑窗不回抄联合索引、有状态导演 `vn-mapping-agent.ts`、确定性舞台编译器 `compileStageScript()` | `packages/ir/src/`, `packages/agents/src/shared/dialogue-splitter.ts`, `packages/pipeline/src/compiler/stage-compiler.ts` |
 | **Phase 4** | 统一 2D 赛璐璐平视背景与 DDLC 七分身规范、能力自适应双轨立绘（参考图锁定躯干 + `2×2` 网格切分）+ 护线稿三级抠图 + `960×960` 归一化、6 首 CC0 原创循环 BGM（`.wav`）、Ren'Py `160px` 程序化 GUI 皮肤与 Web 剧院昼夜/氛围/音频对齐 | `packages/asset/src/{alpha-processor,provider-image-producer}.ts`, `scripts/generate-cc0-bgm.py`, `packages/export/src/renpy/`, `packages/runtime/src/`, `apps/workbench/src/{components/stage,pages/PreviewPage}.tsx` |
 
+> **v2.0 全面收口校验**：补齐 IR v1.2 `stop`/`normal` 枚举一致性、`@imgly/background-removal-node` 可选依赖安装、Ren'Py 双皮肤（深空灰/樱花粉）+ CTC 弹跳光标 + 底部快捷栏 + 立绘昼夜染调 + `thought` 背景柔焦、`supporting` 单立绘约束、跨场景预计算 BGM 去重、运行前 Preflight 拦截与跳转、导演台原文对照与剧院快进/打字机停顿。受本机无 `ffmpeg` 所限，6 首 CC0 循环 BGM 以 22050Hz `.wav`（各 353KB）格式随仓分发（Web 与 Ren'Py 双端原生支持）；真实 API Key 与 Ren'Py 客户端实机启动由用户联调验收。
+
 ---
 
 ## 文档归档说明（2026-10-02）

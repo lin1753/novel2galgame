@@ -146,6 +146,12 @@ describe("Pure-TS runChapterPipeline (Phase 2.1)", () => {
       const profiles = readCharacterProfiles(ws.dataDir, PROJ);
       expect(profiles?.char_linxiao).toBeDefined();
 
+      // Verify cross-scene BGM deduplication: scene 1 emits daily BGM, scene 2 skips redundant duplicate daily BGM
+      const vn1 = JSON.parse(fs.readFileSync(path.join(ws.dataDir, "projects", PROJ, "scenes", SID1, "vn_script.json"), "utf-8"));
+      const vn2 = JSON.parse(fs.readFileSync(path.join(ws.dataDir, "projects", PROJ, "scenes", SID2, "vn_script.json"), "utf-8"));
+      expect(vn1.steps.some((s: any) => s.type === "bgm" && s.trackId === "daily")).toBe(true);
+      expect(vn2.steps.some((s: any) => s.type === "bgm" && s.trackId === "daily")).toBe(false);
+
       // Re-run with identical inputs should hit cache on all LLM stages (0 LLM calls once baseline exists)
       // First run after commit locks characterKnowledge -> 2nd run updates vp -> 3rd run = 0 calls
       const p2 = happyProvider();

@@ -223,6 +223,7 @@ export async function hasTransparency(filePath: string): Promise<boolean> {
 export async function processCharacterTransparency(
   inputPath: string,
   outputPath?: string,
+  options?: { allowOnnx?: boolean },
 ): Promise<TransparencyResult> {
   const dest = outputPath ?? inputPath;
   const initialRatio = await getTransparentRatio(inputPath);
@@ -234,25 +235,28 @@ export async function processCharacterTransparency(
     return { tier: 1, transparentRatio: initialRatio };
   }
 
-  // Tier 2: Optional local background removal runtime package
-  try {
-    const modName = "@imgly/background-removal-node";
-    const bgRemoval = (await import(/* @vite-ignore */ modName).catch(() => null)) as
-      | { removeBackground?: (src: Buffer) => Promise<Blob | Buffer> }
-      | null;
-    if (bgRemoval && typeof bgRemoval.removeBackground === "function") {
-      const result = await bgRemoval.removeBackground(fs.readFileSync(inputPath));
-      const buf = Buffer.isBuffer(result)
-        ? result
-        : Buffer.from(await (result as Blob).arrayBuffer());
-      const outPng = await sharp(buf).png().toBuffer();
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, outPng);
-      const ratio = await getTransparentRatio(dest);
-      return { tier: 2, transparentRatio: ratio };
+  // Tier 2: Optional local ONNX background removal runtime package (bypassed in Vitest unit tests unless explicitly enabled)
+  const allowOnnx = options?.allowOnnx ?? process.env.VITEST !== "true";
+  if (allowOnnx) {
+    try {
+      const modName = "@imgly/background-removal-node";
+      const bgRemoval = (await import(/* @vite-ignore */ modName).catch(() => null)) as
+        | { removeBackground?: (src: Buffer) => Promise<Blob | Buffer> }
+        | null;
+      if (bgRemoval && typeof bgRemoval.removeBackground === "function") {
+        const result = await bgRemoval.removeBackground(fs.readFileSync(inputPath));
+        const buf = Buffer.isBuffer(result)
+          ? result
+          : Buffer.from(await (result as Blob).arrayBuffer());
+        const outPng = await sharp(buf).png().toBuffer();
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, outPng);
+        const ratio = await getTransparentRatio(dest);
+        return { tier: 2, transparentRatio: ratio };
+      }
+    } catch {
+      // Fall through deterministically to Tier 3
     }
-  } catch {
-    // Fall through deterministically to Tier 3
   }
 
   const ratio = await removeWhiteBackground(inputPath, {}, dest);

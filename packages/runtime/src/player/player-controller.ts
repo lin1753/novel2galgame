@@ -128,7 +128,8 @@ export class PlayerController {
         this.state.currentText = { mode: "thought", text: action.text, characterId: action.characterId, displayName: action.displayName };
         break;
       case "setBgm":
-        this.state.currentBgm = action.trackId === "none" ? null : action.trackId;
+        this.state.currentBgm =
+          action.trackId === "stop" || action.trackId === "none" ? null : action.trackId;
         break;
       case "transition":
         this.state.currentCameraEffect =

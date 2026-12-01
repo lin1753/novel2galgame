@@ -9,6 +9,7 @@ import {
   generateMissingProjectAssets,
   syncProjectAssetsToExport,
   syncProjectAssetsToAllExports,
+  resolveActiveImageProvider,
 } from "../services/asset-generation-service.js";
 import { broadcastProgress } from "./progress.js";
 import {
@@ -72,7 +73,24 @@ export function createAutoExportRoutes(
     const onChapterFailure: "continue" | "stop" = parsed.onChapterFailure ?? "continue";
 
     const provider = slotDirector?.provider ?? getProvider();
-    if (!provider) return sendApiError(res, 503, "LLM_PROVIDER_NOT_CONFIGURED", "No LLM provider configured");
+    if (!provider) {
+      return sendApiError(
+        res,
+        400,
+        "PREFLIGHT_FAILED",
+        "主脑文本模型槽位未配置或缺少 API Key，请先到模型配置页完成设置",
+        { slot: "textDirector", redirectTo: "/config" },
+      );
+    }
+    if (generateAssetsFlag && !resolveActiveImageProvider()) {
+      return sendApiError(
+        res,
+        400,
+        "PREFLIGHT_FAILED",
+        "已勾选云端生图但 imageCloud 槽位未配置或缺少 API Key，请先到模型配置页完成设置",
+        { slot: "imageCloud", redirectTo: "/config" },
+      );
+    }
 
     const taskId = uuid().slice(0, 8);
     const emit = (stage: string, status: string, message?: string, data?: unknown) => {

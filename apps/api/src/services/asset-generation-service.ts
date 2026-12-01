@@ -51,6 +51,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
   const charIdToName = new Map<string, string>();
 
   const cameoIds = new Set<string>();
+  const supportingIds = new Set<string>();
   const worldBiblePath = path.join(projectDir, "world_bible.json");
   if (fs.existsSync(worldBiblePath)) {
     try {
@@ -59,6 +60,9 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
         if (entry?.roleTier === "cameo" && entry?.characterId) {
           cameoIds.add(entry.characterId);
           continue;
+        }
+        if (entry?.roleTier === "supporting" && entry?.characterId) {
+          supportingIds.add(entry.characterId);
         }
         if (entry?.characterId && entry?.visualSpec && !characterPrompts.has(entry.characterId)) {
           characterPrompts.set(
@@ -172,7 +176,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
           if (!manifest.assets.character[charId]) {
             manifest.assets.character[charId] = { characterId: charId, expressions: {} };
           }
-          const expr = step.expression || "default";
+          const expr = supportingIds.has(charId) ? "neutral" : (step.expression || "default");
           const safeExpr = sanitizeAssetId(expr);
           if (!manifest.assets.character[charId].expressions[expr]) {
             const canonicalName = charIdToName.get(charId) || step.displayName;
@@ -409,21 +413,25 @@ export async function generateMissingProjectAssets(
   }
 
   const cameoIds = new Set<string>();
+  const supportingIds = new Set<string>();
   const worldBiblePath = path.join(projectDir, "world_bible.json");
   if (fs.existsSync(worldBiblePath)) {
     try {
       const wb = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
       for (const entry of Object.values<any>(wb?.characters ?? {})) {
         if (entry?.roleTier === "cameo" && entry?.characterId) cameoIds.add(entry.characterId);
+        else if (entry?.roleTier === "supporting" && entry?.characterId) supportingIds.add(entry.characterId);
       }
     } catch {}
   }
 
   for (const [charId, charAsset] of Object.entries(manifest.assets.character)) {
     if (cameoIds.has(charId)) continue;
+    const isSupporting = supportingIds.has(charId);
     const safeCharId = sanitizeAssetId(charId);
     const pending: Array<{ key: string; file: string; entry: AssetEntry }> = [];
     for (const [expr, entry] of Object.entries(charAsset.expressions)) {
+      if (isSupporting && expr !== "neutral" && expr !== "default") continue;
       const safeExpr = sanitizeAssetId(expr);
       const pngRel = `char/${safeCharId}/${safeExpr}.png`;
       if ((entry.status === "generated" || entry.status === "manual") && fs.existsSync(path.join(imagesRoot, pngRel))) {

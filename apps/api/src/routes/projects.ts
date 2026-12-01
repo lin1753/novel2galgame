@@ -433,7 +433,15 @@ export function createProjectRoutes(
   // POST /projects/:id/chapters/:chapterId/run - Run chapter pipeline (async)
   router.post("/:id/chapters/:chapterId/run", async (req: Request, res: Response) => {
     const provider = getProvider();
-    if (!provider) return res.status(503).json({ error: "No LLM provider configured" });
+    if (!provider) {
+      return sendApiError(
+        res,
+        400,
+        "PREFLIGHT_FAILED",
+        "主脑文本模型槽位未配置或缺少 API Key，请先到模型配置页完成设置",
+        { slot: "textDirector", redirectTo: "/config" },
+      );
+    }
 
     const pid = param(req, "id");
     const cid = param(req, "chapterId");

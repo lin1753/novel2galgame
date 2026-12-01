@@ -165,15 +165,17 @@ export class RenPyBuilder implements GameBuilder {
         } catch {}
       }
 
-      // Load WorldBible v2.0 if present for exact location+time lighting lookup & cameo skip
+      // Load WorldBible v2.0 if present for exact location+time lighting lookup & cameo/supporting rules
       let worldBible: WorldBible | null = null;
       const cameoCharIds = new Set<string>();
+      const supportingCharIds = new Set<string>();
       const worldBiblePath = path.join(projectRoot, "world_bible.json");
       if (fs.existsSync(worldBiblePath)) {
         try {
           worldBible = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8")) as WorldBible;
           for (const entry of Object.values(worldBible.characters ?? {})) {
             if (entry.roleTier === "cameo") cameoCharIds.add(entry.characterId);
+            else if (entry.roleTier === "supporting") supportingCharIds.add(entry.characterId);
             if (entry.visualSpec && !characterPromptMap.has(entry.characterId)) {
               characterPromptMap.set(
                 entry.characterId,
@@ -309,7 +311,11 @@ export class RenPyBuilder implements GameBuilder {
           inputGenderMap.get(charId) ??
           inputNameGenderMap.get(charName);
 
-        for (const expr of expressions) {
+        const targetExprs = supportingCharIds.has(charId)
+          ? (["neutral"] as Iterable<string>)
+          : expressions;
+
+        for (const expr of targetExprs) {
           // M5: normalization happens at manifest/build time only — the
           // vn-mapping IR output is left untouched (downstream compat).
           // `expression` field + file slug use the normalized label; `label`
@@ -379,9 +385,31 @@ export class RenPyBuilder implements GameBuilder {
       </svg>`;
       const textboxPng = path.join(guiDir, "textbox.png");
       const nameboxPng = path.join(guiDir, "namebox.png");
+      const textboxSakuraSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="160" viewBox="0 0 1280 160">
+        <defs>
+          <linearGradient id="tbsGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fff5f8" stop-opacity="0.92"/>
+            <stop offset="100%" stop-color="#ffe4ee" stop-opacity="0.95"/>
+          </linearGradient>
+        </defs>
+        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbsGrad)" stroke="#e879a8" stroke-opacity="0.85" stroke-width="2.5"/>
+        <line x1="204" y1="14" x2="1076" y2="14" stroke="#f9a8d4" stroke-opacity="0.55" stroke-width="1.5"/>
+      </svg>`;
+      const nameboxSakuraSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="46" viewBox="0 0 240 46">
+        <rect x="2" y="2" width="236" height="42" rx="12" ry="12" fill="#db5a94" fill-opacity="0.95" stroke="#fff0f6" stroke-width="1.5"/>
+      </svg>`;
+      const ctcSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+        <polygon points="4,7 20,7 12,18" fill="#f5a9c8" stroke="#ffffff" stroke-width="1.5"/>
+      </svg>`;
+      const textboxSakuraPng = path.join(guiDir, "textbox_sakura.png");
+      const nameboxSakuraPng = path.join(guiDir, "namebox_sakura.png");
+      const ctcPng = path.join(guiDir, "ctc.png");
       await renderSvgToPngFile(textboxSvg, textboxPng);
       await renderSvgToPngFile(nameboxSvg, nameboxPng);
-      generatedFiles.push(textboxPng, nameboxPng);
+      await renderSvgToPngFile(textboxSakuraSvg, textboxSakuraPng);
+      await renderSvgToPngFile(nameboxSakuraSvg, nameboxSakuraPng);
+      await renderSvgToPngFile(ctcSvg, ctcPng);
+      generatedFiles.push(textboxPng, nameboxPng, textboxSakuraPng, nameboxSakuraPng, ctcPng);
 
       // 6d. Copy bundled CC0 BGM loops into game/audio/ (project custom audio overrides if already present)
       const audioDstDir = path.join(gameDir, "audio");

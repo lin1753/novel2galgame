@@ -135,15 +135,14 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
               </Field>
               <Field label="氛围滤镜 (atmosphere)">
                 <select
-                  value={s.atmosphere ?? 'clear'}
+                  value={s.atmosphere ?? 'normal'}
                   onChange={(e) => onUpdate({ atmosphere: e.target.value } as any)}
                   className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
                 >
-                  <option value="clear">正常 (clear)</option>
+                  <option value="normal">正常 (normal)</option>
                   <option value="rain">细雨 (rain)</option>
                   <option value="sunset_glow">夕照暖光 (sunset_glow)</option>
                   <option value="flashback">回忆褪色 (flashback)</option>
-                  <option value="dream">梦境柔光 (dream)</option>
                 </select>
               </Field>
             </div>
@@ -345,7 +344,7 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
                 <option value="tense">紧张对峙 (tense)</option>
                 <option value="sad">伤感落寞 (sad)</option>
                 <option value="mysterious">悬疑神秘 (mysterious)</option>
-                <option value="none">停止音乐 (none)</option>
+                <option value="stop">停止音乐 (stop)</option>
               </select>
             </Field>
             <Field label="淡入淡出时长 (fadeMs)">

@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useToastStore } from '@/store/toastStore'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 
@@ -26,7 +27,18 @@ export function ToastContainer() {
             className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm ${style}`}
           >
             <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
-            <p className="flex-1 leading-snug break-words">{t.message}</p>
+            <div className="flex-1 min-w-0">
+              <p className="leading-snug break-words">{t.message}</p>
+              {t.action && (
+                <Link
+                  to={t.action.to}
+                  onClick={() => dismiss(t.id)}
+                  className="inline-block mt-1.5 text-xs font-semibold underline underline-offset-2 text-rose-800 hover:text-rose-950"
+                >
+                  {t.action.label} →
+                </Link>
+              )}
+            </div>
             <button
               onClick={() => dismiss(t.id)}
               className="opacity-60 hover:opacity-100 shrink-0 p-0.5"

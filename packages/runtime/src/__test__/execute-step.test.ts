@@ -65,5 +65,13 @@ describe("runtime executeStep for IR v1.1 types", () => {
       fadeMs: 1200,
     } as any);
     expect(bgmAction).toEqual({ type: "setBgm", trackId: "romantic", fadeMs: 1200 });
+
+    const bgmStopAction = executeStep({
+      stepId: "s_bgm_stop",
+      order: 3,
+      type: "bgm",
+      trackId: "stop",
+    } as any);
+    expect(bgmStopAction).toEqual({ type: "setBgm", trackId: "stop" });
   });
 });

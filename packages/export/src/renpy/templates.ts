@@ -114,11 +114,26 @@ transform tint_sunset:
     matrixcolor TintMatrix("#ffc896")
 transform tint_night:
     matrixcolor TintMatrix("#6a80b8") * BrightnessMatrix(-0.12)
+transform sprite_tint_sunset:
+    matrixcolor TintMatrix("#ffe8d2")
+transform sprite_tint_night:
+    matrixcolor TintMatrix("#d4dcf5") * BrightnessMatrix(-0.06)
 transform bg_flashback:
     matrixcolor SepiaMatrix() * BrightnessMatrix(-0.08)
 transform bg_thought_blur:
     blur 3.0
     matrixcolor BrightnessMatrix(-0.10)
+
+# === CTC Cursor Animation & Dual Theme (深空灰 / 樱花粉) ===
+default persistent.gui_theme = "dark"
+
+transform ctc_bounce:
+    yoffset 0
+    ease 0.45 yoffset 5
+    ease 0.45 yoffset 0
+    repeat
+
+image ctc_icon = At("gui/ctc.png", ctc_bounce)
 
 # === Camera Effects (镜头动效与复位) ===
 transform camera_reset:
@@ -195,14 +210,48 @@ screen say(who, what):
     style_prefix "say"
     window:
         id "window"
+        if persistent.gui_theme == "sakura":
+            background Frame("gui/textbox_sakura.png", 16, 16)
+        else:
+            background Frame("gui/textbox.png", 16, 16)
         if who is not None:
             window:
                 id "namebox"
                 style "namebox"
+                if persistent.gui_theme == "sakura":
+                    background Frame("gui/namebox_sakura.png", 12, 12)
+                else:
+                    background Frame("gui/namebox.png", 12, 12)
                 text who id "who"
         text what id "what"
+        add "ctc_icon" xalign 0.94 yalign 0.88
+    use quick_menu
     if not renpy.variant("small"):
         add SideImage() xalign 0.0 yalign 1.0
+
+screen quick_menu():
+    zorder 100
+    hbox:
+        style_prefix "quick"
+        xalign 0.5
+        yalign 0.985
+        spacing 14
+        textbutton _("回放") action ShowMenu("history")
+        textbutton _("快进") action Skip() alternate Skip(fast=True, confirm=True)
+        textbutton _("自动") action Preference("auto-forward", "toggle")
+        textbutton _("存档") action ShowMenu("save")
+        textbutton _("快存") action QuickSave()
+        textbutton _("快读") action QuickLoad()
+        textbutton _("皮肤") action SetField(persistent, "gui_theme", "sakura" if persistent.gui_theme != "sakura" else "dark")
+        textbutton _("设置") action ShowMenu("preferences")
+
+style quick_button:
+    padding (6, 2)
+style quick_button_text:
+    font gui.text_font
+    size 15
+    idle_color "#ffffff99"
+    hover_color "#f5a9c8"
 
 style window:
     background Frame("gui/textbox.png", 16, 16)

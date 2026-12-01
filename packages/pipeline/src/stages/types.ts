@@ -123,7 +123,7 @@ export const STAGE_VERSIONS: Record<CacheStageType, number> = {
   narrative_parsing: 3,
   attribution: 4,
   scene_segmentation: 3,
-  vn_mapping: 3,
+  vn_mapping: 4,
   fidelity_review: 2,
   visual_prompt: 3,
 };

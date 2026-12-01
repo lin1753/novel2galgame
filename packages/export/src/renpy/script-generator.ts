@@ -77,9 +77,19 @@ export function generateScript(scripts: VNScript[]): string {
     }
   };
 
-  // Remember each character's last explicit position so an expression-only
-  // re-show doesn't teleport them back to center
+  // Remember each character's last explicit position + current scene lighting & thought blur state
   const lastPosition = new Map<string, string>();
+  let currentTimeOfDay: "day" | "sunset" | "night" = "day";
+  let currentBgRef: { safeId: string; atClause: string } | null = null;
+  let thoughtBlurActive = false;
+
+  const restoreBgFromThoughtBlur = () => {
+    if (thoughtBlurActive && currentBgRef) {
+      const restoreTransform = currentBgRef.atClause || " at tint_day";
+      lines.push(`    show bg ${currentBgRef.safeId}${restoreTransform}`);
+      thoughtBlurActive = false;
+    }
+  };
 
   for (let sIdx = 0; sIdx < scripts.length; sIdx++) {
     const script = scripts[sIdx];
@@ -96,6 +106,11 @@ export function generateScript(scripts: VNScript[]): string {
           const b = step as BgStep & { timeOfDay?: string; atmosphere?: string };
           const t = lastTransition ?? "fade";
           lastTransition = null;
+          thoughtBlurActive = false;
+          currentTimeOfDay =
+            b.timeOfDay === "sunset" || b.timeOfDay === "night" || b.timeOfDay === "day"
+              ? b.timeOfDay
+              : "day";
           const bgTransforms: string[] = [];
           if (b.atmosphere === "flashback") {
             bgTransforms.push("bg_flashback");
@@ -104,15 +119,17 @@ export function generateScript(scripts: VNScript[]): string {
           } else if (b.timeOfDay === "night") {
             bgTransforms.push("tint_night");
           }
+          const safeBgId = sanitizeId(b.backgroundId);
           const atClause = bgTransforms.length > 0 ? ` at ${bgTransforms.join(", ")}` : "";
-          lines.push(`    scene bg ${sanitizeId(b.backgroundId)}${atClause} with ${t}`);
+          currentBgRef = { safeId: safeBgId, atClause };
+          lines.push(`    scene bg ${safeBgId}${atClause} with ${t}`);
           break;
         }
 
         case "bgm": {
           const m = step as any;
           const fadeSec = ((typeof m.fadeMs === "number" ? m.fadeMs : 1000) / 1000).toFixed(1);
-          if (!m.trackId || m.trackId === "none") {
+          if (!m.trackId || m.trackId === "stop" || m.trackId === "none") {
             lines.push(`    stop music fadeout ${fadeSec}`);
           } else {
             const safeTrack = sanitizeId(String(m.trackId));
@@ -136,13 +153,15 @@ export function generateScript(scripts: VNScript[]): string {
           // aliases pass through unchanged when unmapped.
           const expr = s.expression ? ` ${sanitizeId(normalizeExpression(s.expression).label)}` : "";
           
-          // Build transform chain: position, shot type, emphasis, enter effect
+          // Build transform chain: position, shot type, emphasis, lighting tint
           const transforms: string[] = [];
           if (pos) transforms.push(pos);
           transforms.push("character_display");
           if (s.shotType && s.shotType !== "waist") transforms.push(`shot_${s.shotType}`);
           if (s.emphasis === "focus") transforms.push("sprite_focus");
           else if (s.emphasis === "dim") transforms.push("sprite_dim");
+          if (currentTimeOfDay === "sunset") transforms.push("sprite_tint_sunset");
+          else if (currentTimeOfDay === "night") transforms.push("sprite_tint_night");
 
           const withClauseShow = s.enterEffect === "fade_in" ? " with dissolve"
             : s.enterEffect === "slide_in_left" ? " with moveinleft"
@@ -169,6 +188,7 @@ export function generateScript(scripts: VNScript[]): string {
 
         case "scene_description":
         case "narration": {
+          restoreBgFromThoughtBlur();
           lastTransition = null;
           const text = formatRenpyDialogueText((step as any).text || "");
           lines.push(`    "${text}"${withClause}`);
@@ -176,6 +196,7 @@ export function generateScript(scripts: VNScript[]): string {
         }
 
         case "action": {
+          restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as any; // ActionStep
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
@@ -190,6 +211,7 @@ export function generateScript(scripts: VNScript[]): string {
         }
 
         case "say": {
+          restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as SayStep;
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
@@ -200,6 +222,10 @@ export function generateScript(scripts: VNScript[]): string {
 
         case "thought": {
           lastTransition = null;
+          if (currentBgRef && !thoughtBlurActive) {
+            lines.push(`    show bg ${currentBgRef.safeId} at bg_thought_blur`);
+            thoughtBlurActive = true;
+          }
           const s = step as ThoughtStep;
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");

@@ -6,6 +6,7 @@ import {
   Pause,
   SkipForward,
   SkipBack,
+  FastForward,
   Bug,
   ChevronRight,
   History,
@@ -80,6 +81,7 @@ export function PreviewPage() {
   const [totalSteps, setTotalSteps] = useState(0)
   const [status, setStatus] = useState<string>('idle')
   const [isAutoPlay, setIsAutoPlay] = useState(false)
+  const [isSkipping, setIsSkipping] = useState(false)
 
   const controllerRef = useRef<PlayerController | null>(null)
   const autoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -207,11 +209,13 @@ export function PreviewPage() {
 
   const handleNext = useCallback(() => {
     clearAutoPlay()
+    setIsSkipping(false)
     doAdvance()
   }, [clearAutoPlay, doAdvance])
 
   const handleBack = useCallback(() => {
     clearAutoPlay()
+    setIsSkipping(false)
     const ctrl = controllerRef.current
     if (!ctrl) return
     const action = ctrl.goBack()
@@ -220,6 +224,7 @@ export function PreviewPage() {
   }, [clearAutoPlay])
 
   const handleToggleAutoPlay = useCallback(() => {
+    setIsSkipping(false)
     const ctrl = controllerRef.current
     if (!ctrl) return
     const next = !ctrl.getState().autoPlay
@@ -231,6 +236,23 @@ export function PreviewPage() {
       clearAutoPlay()
     }
   }, [clearAutoPlay, doAdvance])
+
+  useEffect(() => {
+    if (!isSkipping) return
+    if (status === 'ended') {
+      setIsSkipping(false)
+      return
+    }
+    const timer = setInterval(() => {
+      const ctrl = controllerRef.current
+      if (!ctrl || ctrl.getState().status === 'ended') {
+        setIsSkipping(false)
+        return
+      }
+      doAdvance()
+    }, 120)
+    return () => clearInterval(timer)
+  }, [isSkipping, status, doAdvance])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -322,7 +344,13 @@ export function PreviewPage() {
               cameraEffect={cameraEffect}
               status={status}
               hideUI={hideUI}
+              typewriter
+              fastForward={isSkipping}
               onStageClick={() => {
+                if (isSkipping) {
+                  setIsSkipping(false)
+                  return
+                }
                 if (hideUI) setHideUI(false)
                 else if (status === 'playing' || status === 'idle') handleNext()
               }}
@@ -345,6 +373,19 @@ export function PreviewPage() {
             title="自动播放"
           >
             {isAutoPlay ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => {
+              clearAutoPlay()
+              setIsSkipping((s) => !s)
+            }}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+              isSkipping ? 'bg-amber-500 text-slate-950 font-semibold' : 'hover:bg-white/10'
+            }`}
+            title="快进跳过 (Skip)"
+          >
+            <FastForward className="w-3.5 h-3.5" />
+            快进
           </button>
           <span className="text-xs text-slate-400 mx-2 font-mono">
             {stepIndex} / {totalSteps}

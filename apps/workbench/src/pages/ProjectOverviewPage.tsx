@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Play,
   FileText,
@@ -23,6 +23,7 @@ import { useChapters } from '@/hooks/useChapters'
 import { useAutoExport } from '@/hooks/useAutoExport'
 import type { ChapterProgress } from '@/store/autoExportStore'
 import { projectService } from '@/services/projects'
+import { configService } from '@/services/config'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
@@ -32,6 +33,11 @@ export function ProjectOverviewPage() {
   const qc = useQueryClient()
   const { data: project } = useProject(projectId!)
   const { data: chapters } = useChapters(projectId!)
+  const { data: configV2 } = useQuery({
+    queryKey: queryKeys.configV2,
+    queryFn: configService.getV2,
+    staleTime: 30_000,
+  })
   const runStructure = useRunStructure(projectId!)
 
   const [includeAssetsOnAuto, setIncludeAssetsOnAuto] = useState(true)
@@ -97,6 +103,37 @@ export function ProjectOverviewPage() {
   })
 
   if (!project) return <div className="p-6 text-muted-foreground">加载中...</div>
+
+  const checkSlotPreflight = (needImage: boolean): boolean => {
+    if (!configV2) return true
+    const dirConn = configV2.connections.find((c) => c.id === configV2.roleSlots.textDirector.connectionId)
+    if (!dirConn || !dirConn.enabled) {
+      toast.errorWithAction('主脑文本槽位未启用或未绑定连接，请先前往配置中心完成设置', {
+        label: '前往模型配置',
+        to: '/config',
+      })
+      return false
+    }
+    const isLocalText = dirConn.providerKind === 'local-sft' || dirConn.providerKind === 'ollama'
+    if (!isLocalText && !dirConn.apiKey?.trim()) {
+      toast.errorWithAction(`文本连接「${dirConn.name}」缺少 API Key，请先补充后再启动`, {
+        label: '前往模型配置',
+        to: '/config',
+      })
+      return false
+    }
+    if (needImage) {
+      const imgConn = configV2.connections.find((c) => c.id === configV2.roleSlots.imageCloud.connectionId)
+      if (!imgConn || !imgConn.enabled || (imgConn.providerKind !== 'agnes-image' && !imgConn.apiKey?.trim())) {
+        toast.errorWithAction('云端生图槽位未配置有效 API Key，请先前往配置中心设置或关闭同步生图', {
+          label: '前往模型配置',
+          to: '/config',
+        })
+        return false
+      }
+    }
+    return true
+  }
 
   const failedChapters = chapters?.filter((c) => c.status === 'failed' || c.status === 'crashed') ?? []
   const readyChapters = chapters?.filter((c) => c.status === 'chapter_ready') ?? []
@@ -176,7 +213,9 @@ export function ProjectOverviewPage() {
         <div className="flex flex-wrap gap-3">
           {project.status === 'created' && (
             <button
-              onClick={() => runStructure.mutate()}
+              onClick={() => {
+                if (checkSlotPreflight(false)) runStructure.mutate()
+              }}
               disabled={runStructure.isPending}
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sakura to-lavender text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md"
             >
@@ -206,7 +245,11 @@ export function ProjectOverviewPage() {
 
         <div className="border-t border-border pt-4 flex flex-wrap items-center gap-3">
           <button
-            onClick={() => startAutoExport({ generateAssets: includeAssetsOnAuto })}
+            onClick={() => {
+              if (checkSlotPreflight(includeAssetsOnAuto)) {
+                startAutoExport({ generateAssets: includeAssetsOnAuto })
+              }
+            }}
             disabled={autoExportRunning}
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-rose-500 to-amber-500 text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-lg text-sm"
           >
@@ -224,7 +267,9 @@ export function ProjectOverviewPage() {
           </label>
 
           <button
-            onClick={() => generateAssets.mutate()}
+            onClick={() => {
+              if (checkSlotPreflight(true)) generateAssets.mutate()
+            }}
             disabled={generateAssets.isPending}
             className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-rose-400 to-rose-500 text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md text-sm"
           >

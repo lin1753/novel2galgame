@@ -33,7 +33,7 @@ import {
 } from "../stages/schemas.js";
 import type { StageAgent, StageCtx } from "../stages/types.js";
 import { STAGE_VERSIONS } from "../stages/types.js";
-import { compileStageScript } from "../compiler/stage-compiler.js";
+import { compileStageScript, inferBgmTrack } from "../compiler/stage-compiler.js";
 import { Semaphore } from "./semaphore.js";
 import { PendingProposalStore, type PendingProposalRecord } from "./pending-store.js";
 
@@ -137,6 +137,7 @@ export interface SceneRunnerInput {
   chapterTitle: string;
   styleTemplate: string;
   fallbackPolicy: "allow" | "fail";
+  previousBgmTrack?: string | null;
 }
 
 function stageCtx(state: ChapterRunnerState, deps: ChapterRunnerDeps, over: Partial<StageCtx> = {}): StageCtx {
@@ -641,11 +642,16 @@ export async function runSceneStep(
         stageVersion: STAGE_VERSIONS.vn_mapping,
         artifactPath: vnArtifactPath,
         outputSchema: vnMappingOutputSchema,
-        inputHash: sceneInputHash(input.sceneId, scene, sceneUnits, { mappingMode: "standard", repairContext }),
+        inputHash: sceneInputHash(input.sceneId, scene, sceneUnits, {
+          mappingMode: "standard",
+          repairContext,
+          previousBgmTrack: input.previousBgmTrack ?? null,
+        }),
         inputSubHashes: buildSubHashes([
           ["sceneContent", { scene, units: sceneUnits }],
           ["mappingMode", "standard"],
           ["repairContext", repairContext],
+          ["previousBgmTrack", input.previousBgmTrack ?? null],
         ]),
         sceneId: input.sceneId,
         promptHash: promptHashFor("vn-mapping"),
@@ -658,6 +664,7 @@ export async function runSceneStep(
           worldBible,
           sceneMood: scene.summary?.mood ?? scene.summary?.moodHint,
           defaultTimeOfDay: scene.summary?.timeOfDay,
+          previousBgmTrack: (input.previousBgmTrack as any) ?? undefined,
           sceneTextHint: sceneUnits.map((u: any) => u.text ?? "").join(" ").slice(0, 600),
         });
         return compiled.script as any;
@@ -1046,6 +1053,22 @@ export async function runChapterPipeline(
     }
   }
 
+  // Pre-compute deterministic previousBgmTrack per scene index so parallel scene compilation avoids duplicate BGM across consecutive scenes
+  const segForBgm = readChapterJson<any>(deps.dataDir, state.projectId, state.chapterId, "segmentation.json");
+  const attrForBgm = readChapterJson<any>(deps.dataDir, state.projectId, state.chapterId, "attributed_units.json");
+  const unitsByIdForBgm = new Map<string, any>((attrForBgm?.units ?? []).map((u: any) => [u.unitId, u]));
+  const expectedPrevBgmByIndex: Array<string | null> = [];
+  let runningBgmTrack: string | null = null;
+  for (const sceneId of state.sceneIds) {
+    expectedPrevBgmByIndex.push(runningBgmTrack);
+    const sc = segForBgm?.scenes?.find((s: any) => s.sceneId === sceneId);
+    const scText = (sc?.unitIds ?? [])
+      .slice(0, 8)
+      .map((uid: string) => unitsByIdForBgm.get(uid)?.originalText ?? "")
+      .join(" ");
+    runningBgmTrack = inferBgmTrack(sc?.summary?.mood ?? sc?.summary?.moodHint, scText);
+  }
+
   // Stage 4: Parallel scene fan-out (vn_mapping -> fidelity -> visual_prompt)
   checkAbort();
   const sem = new Semaphore(deps.sceneConcurrency ?? 3);
@@ -1064,6 +1087,7 @@ export async function runChapterPipeline(
           chapterTitle: state.chapterTitle,
           styleTemplate: state.styleTemplate,
           fallbackPolicy: state.fallbackPolicy,
+          previousBgmTrack: expectedPrevBgmByIndex[idx] ?? null,
         },
         deps,
       );

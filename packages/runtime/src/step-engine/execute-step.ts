@@ -40,7 +40,7 @@ export function executeStep(step: VNStep): RenderAction {
       const s = step as any;
       return {
         type: "setBgm",
-        trackId: s.trackId ?? "none",
+        trackId: s.trackId ?? "stop",
         ...(s.fadeMs !== undefined ? { fadeMs: s.fadeMs } : {}),
       };
     }
