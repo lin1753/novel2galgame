@@ -55,7 +55,7 @@ export class PlayerController {
       this.state.status = "ended";
     }
 
-    const autoWait = action.type === "wait" || action.type === "transition";
+    const autoWait = action.type === "wait" || action.type === "transition" || action.type === "setBgm";
     return { action, autoWait };
   }
 
@@ -96,14 +96,25 @@ export class PlayerController {
   private applyAction(action: RenderAction): void {
     switch (action.type) {
       case "setBackground":
-        this.state.currentBackground = { id: action.id, label: action.label };
+        this.state.currentBackground = {
+          id: action.id,
+          label: action.label,
+          ...(action.timeOfDay ? { timeOfDay: action.timeOfDay } : {}),
+          ...(action.atmosphere ? { atmosphere: action.atmosphere } : {}),
+        };
         break;
-      case "showCharacter":
+      case "showCharacter": {
+        const prev = this.state.charactersOnScreen.get(action.id) ?? {};
         this.state.charactersOnScreen.set(action.id, {
-          expression: action.expression,
-          position: action.position,
+          ...prev,
+          ...(action.expression !== undefined ? { expression: action.expression } : {}),
+          ...(action.position !== undefined ? { position: action.position } : {}),
+          ...(action.shotType !== undefined ? { shotType: action.shotType } : {}),
+          ...(action.emphasis !== undefined ? { emphasis: action.emphasis } : {}),
+          ...(action.enterEffect !== undefined ? { enterEffect: action.enterEffect } : {}),
         });
         break;
+      }
       case "hideCharacter":
         this.state.charactersOnScreen.delete(action.id);
         break;
@@ -115,6 +126,15 @@ export class PlayerController {
         break;
       case "showThought":
         this.state.currentText = { mode: "thought", text: action.text, characterId: action.characterId, displayName: action.displayName };
+        break;
+      case "setBgm":
+        this.state.currentBgm = action.trackId === "none" ? null : action.trackId;
+        break;
+      case "transition":
+        this.state.currentCameraEffect =
+          action.cameraEffect === "reset" || action.cameraEffect === "none"
+            ? null
+            : (action.cameraEffect ?? null);
         break;
       default:
         break;

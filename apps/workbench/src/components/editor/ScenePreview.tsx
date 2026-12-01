@@ -12,6 +12,8 @@ interface ScenePreviewProps {
 export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewProps) {
   const [bgId, setBgId] = useState<string>('default')
   const [bgLabel, setBgLabel] = useState<string>('')
+  const [timeOfDay, setTimeOfDay] = useState<string | null>(null)
+  const [atmosphere, setAtmosphere] = useState<string | null>(null)
   const [characters, setCharacters] = useState<Map<string, StageCharacterState>>(new Map())
   const [textDisplay, setTextDisplay] = useState<StageTextDisplay | null>(null)
   const [cameraEffect, setCameraEffect] = useState<string | null>(null)
@@ -20,6 +22,8 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
     if (steps.length === 0) {
       setBgId('default')
       setBgLabel('')
+      setTimeOfDay(null)
+      setAtmosphere(null)
       setCharacters(new Map())
       setTextDisplay(null)
       setCameraEffect(null)
@@ -40,12 +44,21 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
     if (state.currentBackground) {
       setBgId(state.currentBackground.id)
       setBgLabel(state.currentBackground.label ?? state.currentBackground.id)
+      setTimeOfDay(state.currentBackground.timeOfDay ?? null)
+      setAtmosphere(state.currentBackground.atmosphere ?? null)
     } else {
       setBgId('default')
       setBgLabel('')
+      setTimeOfDay(null)
+      setAtmosphere(null)
     }
 
     const activeStep = steps[clampedIdx] as any
+    if (activeStep?.type === 'bg') {
+      setTimeOfDay(activeStep.timeOfDay ?? null)
+      setAtmosphere(activeStep.atmosphere ?? null)
+    }
+
     const speakerId =
       activeStep?.type === 'say' || activeStep?.type === 'thought' || activeStep?.type === 'action'
         ? activeStep.characterId
@@ -79,7 +92,13 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
       setTextDisplay(state.currentText)
     }
 
-    setCameraEffect(activeStep?.type === 'transition' ? activeStep.cameraEffect ?? null : null)
+    setCameraEffect(
+      activeStep?.type === 'transition'
+        ? activeStep.cameraEffect === 'reset'
+          ? null
+          : activeStep.cameraEffect ?? state.currentCameraEffect ?? null
+        : state.currentCameraEffect ?? null,
+    )
   }, [steps, currentIndex])
 
   return (
@@ -95,6 +114,8 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
           projectId={projectId}
           bgId={bgId}
           bgLabel={bgLabel}
+          timeOfDay={timeOfDay}
+          atmosphere={atmosphere}
           characters={characters}
           textDisplay={textDisplay}
           cameraEffect={cameraEffect}

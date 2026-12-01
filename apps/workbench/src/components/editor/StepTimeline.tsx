@@ -12,6 +12,7 @@ import {
   Zap,
   Activity,
   Sparkles,
+  Music,
 } from 'lucide-react'
 import type { VNStep } from '@novel2gal/core'
 
@@ -26,6 +27,7 @@ const stepIcons: Record<string, typeof Image> = {
   scene_description: Sparkles,
   pause: Clock,
   transition: Zap,
+  bgm: Music,
 }
 
 const stepColors: Record<string, string> = {
@@ -39,13 +41,14 @@ const stepColors: Record<string, string> = {
   scene_description: 'bg-teal-100 text-teal-700',
   pause: 'bg-orange-100 text-orange-700',
   transition: 'bg-stone-200 text-stone-700',
+  bgm: 'bg-indigo-100 text-indigo-700',
 }
 
 function getStepPreview(step: VNStep): string {
   const s = step as any
   switch (step.type) {
     case 'bg':
-      return s.backgroundLabel ?? s.backgroundId ?? ''
+      return `${s.backgroundLabel ?? s.backgroundId ?? ''}${s.timeOfDay ? ` [${s.timeOfDay}]` : ''}`
     case 'show':
       return `${s.characterId ?? ''} ${s.expression ?? ''} (${s.position ?? 'center'})`.trim()
     case 'hide':
@@ -66,6 +69,8 @@ function getStepPreview(step: VNStep): string {
       return `${s.durationMs ?? 1000}ms`
     case 'transition':
       return `${s.name ?? 'fade'}${s.cameraEffect && s.cameraEffect !== 'none' ? ` + ${s.cameraEffect}` : ''}`
+    case 'bgm':
+      return `BGM: ${s.trackId ?? 'none'}`
     default:
       return ''
   }

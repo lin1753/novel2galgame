@@ -57,7 +57,7 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
     return (
       <div className="h-full flex flex-col">
         <div className="px-3 py-2 border-b border-border bg-card">
-          <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.1)</span>
+          <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.2)</span>
         </div>
         <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
           在左侧选择一个步骤
@@ -80,7 +80,7 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
   return (
     <div className="h-full flex flex-col">
       <div className="px-3 py-2 border-b border-border bg-card flex items-center justify-between">
-        <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.1)</span>
+        <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.2)</span>
         <span className="text-xs text-muted-foreground">#{stepIndex + 1} {step.type}</span>
       </div>
 
@@ -101,6 +101,7 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
             <option value="scene_description">场景氛围 (scene_description)</option>
             <option value="pause">停顿等待 (pause)</option>
             <option value="transition">转场与运镜 (transition)</option>
+            <option value="bgm">背景音乐 (bgm)</option>
           </select>
         </Field>
 
@@ -120,6 +121,32 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
                 className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
               />
             </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="昼夜时段 (timeOfDay)">
+                <select
+                  value={s.timeOfDay ?? 'day'}
+                  onChange={(e) => onUpdate({ timeOfDay: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="day">白天 (day)</option>
+                  <option value="sunset">黄昏 (sunset)</option>
+                  <option value="night">夜晚 (night)</option>
+                </select>
+              </Field>
+              <Field label="氛围滤镜 (atmosphere)">
+                <select
+                  value={s.atmosphere ?? 'clear'}
+                  onChange={(e) => onUpdate({ atmosphere: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="clear">正常 (clear)</option>
+                  <option value="rain">细雨 (rain)</option>
+                  <option value="sunset_glow">夕照暖光 (sunset_glow)</option>
+                  <option value="flashback">回忆褪色 (flashback)</option>
+                  <option value="dream">梦境柔光 (dream)</option>
+                </select>
+              </Field>
+            </div>
           </>
         )}
 
@@ -298,7 +325,38 @@ export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: Proper
                 <option value="zoom_in_slow">慢速推镜 (zoom_in_slow)</option>
                 <option value="zoom_punch">冲击特写 (zoom_punch)</option>
                 <option value="flash_white">闪白转折 (flash_white)</option>
+                <option value="reset">镜头复位 (reset)</option>
               </select>
+            </Field>
+          </>
+        )}
+
+        {step.type === 'bgm' && (
+          <>
+            <Field label="情绪曲目 (trackId)">
+              <select
+                value={s.trackId ?? 'daily'}
+                onChange={(e) => onUpdate({ trackId: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              >
+                <option value="daily">日常轻松 (daily)</option>
+                <option value="warm">温馨甜蜜 (warm)</option>
+                <option value="romantic">心动浪漫 (romantic)</option>
+                <option value="tense">紧张对峙 (tense)</option>
+                <option value="sad">伤感落寞 (sad)</option>
+                <option value="mysterious">悬疑神秘 (mysterious)</option>
+                <option value="none">停止音乐 (none)</option>
+              </select>
+            </Field>
+            <Field label="淡入淡出时长 (fadeMs)">
+              <input
+                type="number"
+                min={0}
+                step={200}
+                value={s.fadeMs ?? 1000}
+                onChange={(e) => onUpdate({ fadeMs: Number(e.target.value) } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
           </>
         )}

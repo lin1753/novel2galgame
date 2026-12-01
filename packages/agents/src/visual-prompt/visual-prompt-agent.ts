@@ -6,6 +6,8 @@ import type {
   CharacterPromptPack,
   BackgroundPromptPack,
   VisualEvidence,
+  WorldBible,
+  TimeOfDay,
 } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
@@ -22,18 +24,32 @@ export interface VisualPromptInput {
   styleTemplate: string;
   characterKnowledge?: string;
   sceneKnowledge?: string;
+  worldBible?: WorldBible | null;
 }
 
+const SPRITE_STYLE_BASE =
+  "2D anime visual novel game art, high-budget cel shading, crisp clean fine lineart, rich soft lighting, commercial galgame aesthetic,";
+
 const STYLE_TEMPLATES: Record<string, string> = {
-  "urban-romance": "Hyper-realistic commercial 3D CG, masterpiece, best quality, ultra-detailed, beautiful dramatic cinematic lighting, elegant modern aesthetic, depth of field, pure solid white background.",
-  "modern-workplace": "High-budget cinematic photography, ultra-detailed, masterpiece, beautiful dramatic cinematic lighting, elegant modern aesthetic, depth of field, pure solid white background.",
-  "modern-romance": "Hyper-realistic commercial 3D CG, masterpiece, best quality, ultra-detailed, beautiful dramatic cinematic lighting, elegant modern aesthetic, depth of field, pure solid white background.",
-  "school-romance-anime": "Hyper-detailed Kyoto Animation style, masterpiece, best quality, beautiful intricate details, soft cinematic lighting, pure solid white background.",
-  "fresh-japanese": "High-budget beautiful delicate Japanese illustration, masterpiece, best quality, soft cinematic lighting, pure solid white background.",
-  "ancient-xianxia": "Hyper-realistic Chinese wuxia fantasy illustration, masterpiece, best quality, intricate traditional Hanfu details, cinematic lighting, pure solid white background.",
-  "ancient-modern": "Detailed realistic ancient Chinese romance illustration, masterpiece, best quality, characters in traditional Hanfu casual wear, natural black hair, NO fantasy hair colors, NO kimono, cinematic lighting, pure solid white background.",
-  "gothic-fantasy": "High-budget dramatic fantasy illustration, masterpiece, best quality, intricate gothic details, cinematic chiaroscuro lighting, pure solid white background.",
-  "default": "Hyper-realistic commercial 3D CG, masterpiece, best quality, ultra-detailed, beautiful dramatic cinematic lighting, pure solid white background.",
+  "modern-2d-galgame": `${SPRITE_STYLE_BASE} vibrant modern Japanese romance visual novel style, pure solid white background.`,
+  "urban-romance": `${SPRITE_STYLE_BASE} stylish modern urban romance visual novel illustration, pure solid white background.`,
+  "modern-workplace": `${SPRITE_STYLE_BASE} refined contemporary workplace drama anime illustration, pure solid white background.`,
+  "modern-romance": `${SPRITE_STYLE_BASE} modern Japanese galgame character art, pure solid white background.`,
+  "school-romance-anime": `${SPRITE_STYLE_BASE} luminous school romance anime art style, soft atmospheric lighting, pure solid white background.`,
+  "fresh-japanese": `${SPRITE_STYLE_BASE} delicate fresh Japanese visual novel illustration, pure solid white background.`,
+  "ancient-xianxia": `${SPRITE_STYLE_BASE} intricate Chinese fantasy Hanfu visual novel illustration, pure solid white background.`,
+  "ancient-modern": `${SPRITE_STYLE_BASE} refined historical Chinese romance visual novel illustration, traditional Hanfu wear, natural black hair, pure solid white background.`,
+  "gothic-fantasy": `${SPRITE_STYLE_BASE} dramatic gothic fantasy anime visual novel illustration, intricate trim, pure solid white background.`,
+  default: `${SPRITE_STYLE_BASE} modern Japanese galgame aesthetic, pure solid white background.`,
+};
+
+const BG_STYLE_LOCK =
+  "2D anime visual novel background illustration, crisp painterly cel-shaded background art, 1.5m human eye-level camera, flat horizontal horizon, unobstructed foreground floor space for standing sprites, empty scenery with strictly no people and no silhouettes.";
+
+const TIME_LIGHTING_PROMPTS: Record<TimeOfDay, string> = {
+  day: "bright natural daytime sunlight, soft sky reflections, clear crisp shadows",
+  sunset: "golden hour sunset, warm amber sunlight streaming diagonally, long nostalgic shadows",
+  night: "quiet nighttime ambiance, cool indigo shadows contrasted with warm indoor lamps or street lights",
 };
 
 export const CHINESE_IDIOM_PROMPT_MAP: Record<string, string> = {
@@ -368,32 +384,23 @@ export function cleanseBackgroundPrompt(prompt: string): string {
   return clean.trim();
 }
 
-export const DEFAULT_SYSTEM_PROMPT = `You are an expert cinematic visual director and prompt engineer. Your task is to extract visual information from the story units and generate strictly formatted natural language descriptions for an advanced AI image model (like DALL-E 3 or Midjourney).
+export const DEFAULT_SYSTEM_PROMPT = `You are an expert 2D Japanese visual novel (galgame) visual director and prompt engineer. Generate structured English visual descriptions for commercial 2D anime visual novel art.
 
 CRITICAL RULES:
-1. OUTPUT BEAUTIFUL, COMPLETE NATURAL ENGLISH SENTENCES. DO NOT output comma-separated "Danbooru tag soup".
-2. NO CHINESE. Translate all traits to standard English natural language.
-3. FOR CHARACTER SPRITES (立绘):
-   - Output a SOLO character portrait suitable for a visual novel sprite overlay.
-   - ALWAYS use "waist-up portrait, looking at viewer" framing.
-   - NEVER describe background scenery, furniture, rooms, or other characters.
-   - NEVER describe sitting, lying down, or complex body poses.
-   - DO NOT describe what the character is currently doing in the story scene.
-   - DO NOT mention any other character by name in the description.
-   - ONLY output their permanent visual design: face, hair, eyes, clothing.
-   - The character must be suitable for compositing over ANY background.
-   - Describe their physical traits (baseAppearance) and clothes (currentOutfit) in complete sentences.
-4. FOR BACKGROUNDS:
-   - Identify ONE single core location.
-   - NO HUMANS IN BACKGROUND DESCRIPTIONS. Describe an empty scenery.
-   - If "sceneKnowledge" (RAG) is provided, you MUST strictly reuse the architectural description of that location to maintain visual consistency, only updating the time-of-day, weather, or lighting.
-5. FOR EVIDENCE:
-   - evidence.category="appearance" MUST ONLY quote text that directly describes physical traits (hair color, eye shape, clothing, body type, height, skin tone).
-   - DO NOT quote dialogue, actions, or plot events as "appearance" evidence.
-6. FOR CHINESE APPEARANCE IDIOMS (成语直译禁令):
-   - The user message may end with a line "已翻译术语白名单 (do NOT paraphrase)" listing approved English translations for Chinese appearance idioms (e.g. 桃花眼, 丹凤眼, 柳叶眉, 凤眼, 剑眉, 狐狸眼, 樱桃小嘴, 鹅蛋脸, 卧蚕).
-   - You MUST reuse those exact English phrases for the corresponding traits. Do NOT paraphrase, re-translate, or "improve" them.
-   - NEVER invent literal translations: no peach-blossom eyes, phoenix eyes, willow-leaf eyebrows, fox eyes, sword brows, cherry mouth, goose-egg face, or silkworm eyes. Describe such traits ONLY with standard English appearance language.
+1. OUTPUT BEAUTIFUL, COMPLETE NATURAL ENGLISH SENTENCES. No tag soup, no Chinese characters.
+2. FOR CHARACTER SPRITES (立绘):
+   - Output a SOLO character portrait suitable for a transparent visual novel standing sprite overlay.
+   - ALWAYS enforce DDLC-style thigh-up cowboy shot framing: standing straight, facing viewer, ample empty headroom at the top edge, thighs/hips reaching the bottom edge.
+   - NEVER describe background scenery, furniture, props, sitting/lying poses, or other characters.
+   - ONLY describe their permanent 2D anime character design: face, hair, eyes, and default outfit.
+3. FOR BACKGROUNDS (背景):
+   - Identify ONE single core location illuminated consistently by timeOfDay ("day" | "sunset" | "night").
+   - ALWAYS enforce 1.5m eye-level camera, flat horizontal horizon, unobstructed foreground floor space for standing sprites, and strictly NO humans or silhouettes.
+   - If WorldBible or sceneKnowledge is provided, strictly preserve architectural layout while adapting only time-of-day lighting and weather.
+4. FOR EVIDENCE:
+   - evidence.category="appearance" MUST quote physical/clothing traits directly.
+5. FOR CHINESE APPEARANCE IDIOMS:
+   - Reuse any approved translations listed under "已翻译术语白名单 (do NOT paraphrase)" verbatim (no peach-blossom eyes, phoenix eyes, willow-leaf brows, etc.).
 
 OUTPUT FORMAT (JSON):
 {
@@ -402,48 +409,59 @@ OUTPUT FORMAT (JSON):
       "characterId": "char_id",
       "canonicalName": "Name",
       "gender": "male" | "female",
-      "baseAppearance": "A complete sentence describing physical traits (hair, eyes, skin, body type).",
-      "currentOutfit": "A complete sentence describing their clothing.",
-      "expression": "angry" | "smile" | "sad" | "neutral",
+      "baseAppearance": "Complete English sentence describing hair, eyes, skin tone, and build in 2D anime aesthetic.",
+      "currentOutfit": "Complete English sentence describing clothing.",
+      "expression": "neutral" | "happy" | "shy" | "angry" | "sad" | "surprised" | "serious" | "worried",
       "evidence": [{ "sourceUnitId": "...", "quote": "...", "category": "appearance" }]
     }
   ],
   "backgroundPrompt": {
     "sceneId": "scene_...",
-    "location": "office",
-    "backgroundId": "bg_office",
-    "conservativeCompletion": ["office", "desk", "window"],
-    "finalPrompt": "A complete natural language description of an empty scenery, e.g., A modern corporate office during sunset, featuring a sleek glass desk, wide windows overlooking the city, bathed in warm orange light. No humans are present.",
+    "location": "cafe_interior",
+    "backgroundId": "bg_cafe_interior",
+    "conservativeCompletion": ["cafe", "counter", "window"],
+    "finalPrompt": "2D anime visual novel background illustration of a cozy street-corner cafe at eye level, flat horizontal horizon, unobstructed wooden foreground floor space, golden sunset light through tall windows, strictly no people.",
     "evidence": [{ "sourceUnitId": "...", "quote": "...", "category": "location" }]
   }
 }`;
 
 function buildUserPrompt(input: VisualPromptInput): string {
-  const { sceneId, chapterId, scene, units, characters, styleTemplate, characterKnowledge, sceneKnowledge } = input;
-  const styleDesc = STYLE_TEMPLATES[styleTemplate] ?? styleTemplate;
+  const { sceneId, scene, units, characters, characterKnowledge, sceneKnowledge, worldBible } = input;
 
   const characterList = characters
     .map((c) => {
-      const g = normalizeGender((c as { gender?: unknown }).gender);
+      const bibleEntry = worldBible?.characters?.[c.characterId];
+      if (bibleEntry?.roleTier === "cameo") return null;
+      const g = normalizeGender(bibleEntry?.gender ?? (c as { gender?: unknown }).gender);
       const genderTag = g && g !== "unknown" ? ` [gender: ${g === "female" ? "female （女）" : "male （男）"}]` : "";
-      return `- ${c.characterId}: ${c.canonicalName}${genderTag}`;
+      const bibleSpec = bibleEntry?.visualSpec
+        ? ` [WorldBible spec: ${bibleEntry.visualSpec.hair}, ${bibleEntry.visualSpec.eyes}, ${bibleEntry.visualSpec.faceAndBuild}, ${bibleEntry.visualSpec.defaultOutfit}]`
+        : "";
+      return `- ${c.characterId}: ${c.canonicalName}${genderTag}${bibleSpec}`;
     })
+    .filter(Boolean)
     .join("\\n");
   const unitsText = units.map(u => `[${u.unitId}] ${sanitizeForPrompt(u.originalText)}`).join("\\n");
-  // Idiom whitelist: pre-translated terms the LLM must reuse verbatim (do NOT paraphrase/re-translate)
   const whitelistLine = buildIdiomWhitelistLine([unitsText, characterKnowledge ?? ""]);
 
-  return `Extract visual details for this scene. Ensure you generate beautiful NATURAL LANGUAGE SENTENCES, not tags.
+  const sceneLocId = (scene.summary as any)?.locationId as string | undefined;
+  const sceneTime = ((scene.summary as any)?.timeOfDay as TimeOfDay | undefined) ?? "day";
+  const bibleLoc = sceneLocId ? worldBible?.locations?.[sceneLocId] : undefined;
+  const bibleLocBlock = bibleLoc
+    ? `[WORLD BIBLE LOCATION (CRITICAL)]: Reuse exact location ${bibleLoc.locationId} (${bibleLoc.canonicalName}): ${bibleLoc.visualDescription}; lighting=${TIME_LIGHTING_PROMPTS[sceneTime]}\n`
+    : "";
+
+  return `Extract visual details for this scene in 2D anime visual novel style. Output complete natural English sentences, no tags.
 
 Scene ID: ${sceneId}
 Location Hint: ${scene.summary?.locationHint ?? "Unknown"}
-Time Hint: ${scene.summary?.timeHint ?? "Unknown"}
+Time Hint: ${sceneTime} (${scene.summary?.timeHint ?? "Unknown"})
 Mood Hint: ${scene.summary?.moodHint ?? "Unknown"}
 
-${sceneKnowledge ? `[PREVIOUS SCENE RAG (CRITICAL)]: Reuse these core background descriptions for consistency:\\n${sanitizeForPrompt(sceneKnowledge)}\\n` : ""}
-${characterKnowledge ? `[CHARACTER RAG (CRITICAL)]: Reuse these appearance descriptions:\\n${sanitizeForPrompt(characterKnowledge)}\\n` : ""}
+${bibleLocBlock}${sceneKnowledge ? `[PREVIOUS SCENE CONTEXT]: Reuse core architectural layout:\n${sanitizeForPrompt(sceneKnowledge)}\n` : ""}
+${characterKnowledge ? `[CHARACTER BASELINE (CRITICAL)]: Reuse appearance descriptions:\n${sanitizeForPrompt(characterKnowledge)}\n` : ""}
 
-Characters present:
+Characters present (excluding cameos):
 ${characterList}
 
 Story Text:
@@ -457,13 +475,13 @@ export async function runVisualPromptAgent(
   provider: LLMProvider,
   model: string
 ): Promise<AgentResult<VisualPromptResult>> {
-  const { sceneId, chapterId, styleTemplate } = input;
+  const { sceneId, chapterId, styleTemplate, worldBible } = input;
 
   if (!input.units || input.units.length === 0) {
     return { success: false, failureLevel: "hard", errorMessage: "No units in scene" };
   }
 
-  const styleDesc = STYLE_TEMPLATES[styleTemplate] ?? styleTemplate;
+  const styleDesc = STYLE_TEMPLATES[styleTemplate] ?? STYLE_TEMPLATES["default"]!;
   const userPrompt = buildUserPrompt(input);
   const systemPrompt = loadPrompt("visual-prompt", DEFAULT_SYSTEM_PROMPT);
 
@@ -479,77 +497,73 @@ export async function runVisualPromptAgent(
       jsonMode: true,
     });
 
-    const characterPrompts = (result.characterPrompts ?? []).map((cp: any) => {
-      // FORCE mapped canonicalName to prevent LLM English hallucination from NO CHINESE rule
-      const originalChar = input.characters.find(c => c.characterId === cp.characterId);
-      const canonicalName = originalChar ? originalChar.canonicalName : (cp.canonicalName || cp.characterId);
+    const sceneTime = ((input.scene.summary as any)?.timeOfDay as TimeOfDay | undefined) ?? "day";
 
-      // Gender priority: attribution gender > LLM gender > pronoun count > unknown + warning
-      const unitTexts = input.units.map((u) => u.originalText ?? "");
-      const gender = resolvePromptGender(
-        (originalChar as { gender?: unknown } | undefined)?.gender,
-        cp.gender,
-        unitTexts,
-      );
-      if (gender === "unknown") {
-        console.warn(`[VisualPrompt] Gender unknown for ${canonicalName} (${cp.characterId}); finalPrompt has no gender anchor, needs review`);
-      }
+    const characterPrompts = (result.characterPrompts ?? [])
+      .filter((cp: any) => worldBible?.characters?.[cp.characterId]?.roleTier !== "cameo")
+      .map((cp: any) => {
+        const originalChar = input.characters.find(c => c.characterId === cp.characterId);
+        const canonicalName = originalChar ? originalChar.canonicalName : (cp.canonicalName || cp.characterId);
 
-      const rawPromptPack = cp.promptPack ?? {};
-      // M2 idiom wiring: longest-match dictionary replacement on LLM-produced
-      // Chinese-tinged text BEFORE assembling finalPrompt. The input-side whitelist
-      // already asked the LLM to reuse these exact terms; this pass catches any
-      // Chinese idiom tokens the LLM echoed back instead of translating.
-      const baseAppRes = applyIdiomDictionary(cp.baseAppearance || "");
-      const outfitRes = applyIdiomDictionary(cp.currentOutfit || "");
-      const baseApp = baseAppRes.text;
-      const outfit = outfitRes.text;
-      const expr = cp.expression ? `They have a ${cp.expression} expression.` : "";
-      const anchor = gender !== "unknown" ? GENDER_ANCHORS[gender] : "";
+        const unitTexts = input.units.map((u) => u.originalText ?? "");
+        const gender = resolvePromptGender(
+          worldBible?.characters?.[cp.characterId]?.gender ?? (originalChar as { gender?: unknown } | undefined)?.gender,
+          cp.gender,
+          unitTexts,
+        );
+        if (gender === "unknown") {
+          console.warn(`[VisualPrompt] Gender unknown for ${canonicalName} (${cp.characterId}); finalPrompt has no gender anchor, needs review`);
+        }
 
-      // Fixed pose constraint (do not rely on LLM for this)
-      const pose = "solo, 1person, waist-up portrait, standing straight, looking directly at viewer, simple solid white background";
+        const rawPromptPack = cp.promptPack ?? {};
+        const bibleSpec = worldBible?.characters?.[cp.characterId]?.visualSpec;
+        const baseRaw = cp.baseAppearance || (bibleSpec ? `${bibleSpec.hair}, ${bibleSpec.eyes}, ${bibleSpec.faceAndBuild}` : "");
+        const outfitRaw = cp.currentOutfit || bibleSpec?.defaultOutfit || "";
+        const baseApp = applyIdiomDictionary(baseRaw).text;
+        const outfit = applyIdiomDictionary(outfitRaw).text;
+        const expr = cp.expression ? `They have a ${cp.expression} expression.` : "";
+        const anchor = gender !== "unknown" ? GENDER_ANCHORS[gender] : "";
 
-      const assembled = [
-        anchor,
-        styleDesc,
-        baseApp,
-        outfit,
-        pose,
-        expr
-      ].filter(Boolean).join(" ");
+        // Fixed DDLC-calibrated thigh-up sprite framing anchor
+        const pose =
+          "solo, 1person, 2D anime visual novel sprite, clean lineart, cel shading, thigh-up cowboy shot, standing straight, looking directly at viewer, generous empty headroom above head, torso and hips extending cleanly to bottom edge, centered, isolated on pure solid white background";
 
-      const cleansed = cleanseVisualPrompt(assembled);
-      // Post-check: LLM output may drop the anchor wording; re-prepend if gender words missing
-      const anchored = ensureGenderAnchor(cleansed, gender);
-      // M2 recheck: regex scan for literal-translation residue (peach-blossom,
-      // phoenix eyes, willow-leaf brows, fox eyes, etc.) — rule-replace the hit
-      // sentence via the dictionary, no extra LLM call.
-      const finalPrompt = repairLiteralResidue(anchored);
-      const promptPack = {
-        appearancePrompt: finalPrompt,
-        appearance: finalPrompt,
-        finalPrompt: finalPrompt,
-        baseAppearance: baseApp,
-        currentOutfit: outfit,
-        ...rawPromptPack,
-      };
-      return {
-        ...cp,
-        canonicalName,
-        gender,
-        promptPack,
-        finalPrompt,
-        evidence: cp.evidence ?? [],
-      };
-    });
+        const assembled = [anchor, styleDesc, baseApp, outfit, pose, expr].filter(Boolean).join(" ");
+        const cleansed = cleanseVisualPrompt(assembled);
+        const anchored = ensureGenderAnchor(cleansed, gender);
+        const finalPrompt = repairLiteralResidue(anchored);
+        const promptPack = {
+          appearancePrompt: finalPrompt,
+          appearance: finalPrompt,
+          finalPrompt,
+          baseAppearance: baseApp,
+          currentOutfit: outfit,
+          ...rawPromptPack,
+        };
+        return {
+          ...cp,
+          canonicalName,
+          gender,
+          promptPack,
+          finalPrompt,
+          evidence: cp.evidence ?? [],
+        };
+      });
+
+    const rawBgText = cleanseBackgroundPrompt(
+      result.backgroundPrompt?.finalPrompt || result.backgroundPrompt?.description || "",
+    ).replace(/,?\s*pure solid white background\.?/gi, "");
+    const timeCue = TIME_LIGHTING_PROMPTS[sceneTime] ?? TIME_LIGHTING_PROMPTS.day;
+    const enforcedBgPrompt = rawBgText
+      ? `${rawBgText.replace(/[.\s]+$/, "")}. ${timeCue}. ${BG_STYLE_LOCK}`
+      : undefined;
 
     const backgroundPrompt = result.backgroundPrompt
       ? {
           ...result.backgroundPrompt,
           sceneId,
-          finalPrompt: cleanseBackgroundPrompt(result.backgroundPrompt.finalPrompt || result.backgroundPrompt.description || ""),
-          description: cleanseBackgroundPrompt(result.backgroundPrompt.description || result.backgroundPrompt.finalPrompt || ""),
+          finalPrompt: enforcedBgPrompt ?? "",
+          description: enforcedBgPrompt ?? "",
           evidence: result.backgroundPrompt.evidence ?? [],
         }
       : undefined;

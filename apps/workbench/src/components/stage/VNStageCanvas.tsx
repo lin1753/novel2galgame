@@ -22,6 +22,8 @@ export interface VNStageCanvasProps {
   projectId: string
   bgId: string
   bgLabel?: string
+  timeOfDay?: string | null
+  atmosphere?: string | null
   characters: Map<string, StageCharacterState>
   textDisplay: StageTextDisplay | null
   cameraEffect?: string | null
@@ -72,6 +74,8 @@ export function VNStageCanvas({
   projectId,
   bgId,
   bgLabel,
+  timeOfDay,
+  atmosphere,
   characters,
   textDisplay,
   cameraEffect,
@@ -108,6 +112,19 @@ export function VNStageCanvas({
 
   const isThought = textDisplay?.mode === 'thought'
 
+  const atmosphereFilter = [
+    atmosphere === 'flashback'
+      ? 'sepia(0.35) contrast(0.95) brightness(0.96)'
+      : timeOfDay === 'sunset'
+        ? 'sepia(0.18) saturate(1.18) hue-rotate(-8deg)'
+        : timeOfDay === 'night'
+          ? 'brightness(0.76) saturate(0.85) hue-rotate(10deg)'
+          : '',
+    isThought ? 'blur(2px) brightness(0.9)' : '',
+  ]
+    .filter(Boolean)
+    .join(' ') || undefined
+
   return (
     <div
       onClick={onStageClick}
@@ -115,11 +132,10 @@ export function VNStageCanvas({
         onStageClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
-      {/* Stage Viewport with camera transform & thought blur */}
+      {/* Stage Viewport with camera transform, time-of-day tint & thought blur */}
       <div
-        className={`absolute inset-0 transition-transform duration-500 ease-out ${stageZoomScale} ${
-          isThought ? 'blur-[2px] brightness-90' : ''
-        }`}
+        className={`absolute inset-0 transition-all duration-500 ease-out ${stageZoomScale}`}
+        style={atmosphereFilter ? { filter: atmosphereFilter } : undefined}
       >
         {/* Background Layer */}
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900">
@@ -216,6 +232,26 @@ export function VNStageCanvas({
           )
         })}
       </div>
+
+      {/* Atmosphere Overlay (rain / sunset_glow) */}
+      {atmosphere === 'rain' && (
+        <div
+          className="absolute inset-0 pointer-events-none opacity-25"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(105deg, transparent, transparent 14px, rgba(180,210,255,0.45) 14px, rgba(180,210,255,0.45) 15px)',
+          }}
+        />
+      )}
+      {atmosphere === 'sunset_glow' && (
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(255,148,77,0.22) 0%, transparent 55%, rgba(255,112,67,0.14) 100%)',
+          }}
+        />
+      )}
 
       {/* Thought Vignette Overlay */}
       {isThought && (

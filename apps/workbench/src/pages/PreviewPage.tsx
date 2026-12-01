@@ -13,6 +13,8 @@ import {
   Eye,
   Maximize2,
   X,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { sceneService } from '@/services/scenes'
 import { chapterService } from '@/services/chapters'
@@ -68,6 +70,10 @@ export function PreviewPage() {
   const [textDisplay, setTextDisplay] = useState<StageTextDisplay | null>(null)
   const [bgId, setBgId] = useState<string>('default')
   const [bgLabel, setBgLabel] = useState<string>('')
+  const [bgTimeOfDay, setBgTimeOfDay] = useState<string | null>(null)
+  const [bgAtmosphere, setBgAtmosphere] = useState<string | null>(null)
+  const [bgmTrack, setBgmTrack] = useState<string | null>(null)
+  const [isMuted, setIsMuted] = useState(false)
   const [characters, setCharacters] = useState<Map<string, StageCharacterState>>(new Map())
   const [cameraEffect, setCameraEffect] = useState<string | null>(null)
   const [stepIndex, setStepIndex] = useState(0)
@@ -78,6 +84,7 @@ export function PreviewPage() {
   const controllerRef = useRef<PlayerController | null>(null)
   const autoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const theaterContainerRef = useRef<HTMLDivElement | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   const { data: scenes } = useQuery({
     queryKey: queryKeys.scenes(projectId, selectedChapterId),
@@ -100,10 +107,16 @@ export function PreviewPage() {
     if (st.currentBackground) {
       setBgId(st.currentBackground.id)
       setBgLabel(st.currentBackground.label ?? '')
+      setBgTimeOfDay(st.currentBackground.timeOfDay ?? null)
+      setBgAtmosphere(st.currentBackground.atmosphere ?? null)
     } else {
       setBgId('default')
       setBgLabel('')
+      setBgTimeOfDay(null)
+      setBgAtmosphere(null)
     }
+    setBgmTrack(st.currentBgm ?? null)
+    setCameraEffect(st.currentCameraEffect ?? null)
 
     const nextChars = new Map<string, StageCharacterState>()
     for (const [cid, c] of st.charactersOnScreen.entries()) {
@@ -120,11 +133,27 @@ export function PreviewPage() {
   }
 
   useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+    if (!bgmTrack || isMuted || !projectId) {
+      el.pause()
+      return
+    }
+    const targetSrc = `/api/projects/${projectId}/assets/audio/${bgmTrack}.wav`
+    if (!el.src.endsWith(targetSrc)) {
+      el.src = targetSrc
+    }
+    el.volume = 0.35
+    el.play().catch(() => {})
+  }, [bgmTrack, isMuted, projectId])
+
+  useEffect(() => {
     if (scriptData) {
       const ctrl = new PlayerController(scriptData)
       controllerRef.current = ctrl
       setBacklog([])
       setCameraEffect(null)
+      setBgmTrack(null)
       setCurrentAction(null)
       syncFromState(ctrl)
     }
@@ -156,8 +185,18 @@ export function PreviewPage() {
     syncFromState(ctrl, speakerId)
 
     if (action?.type === 'transition' && action.cameraEffect) {
-      setCameraEffect(action.cameraEffect)
-      setTimeout(() => setCameraEffect(null), 700)
+      if (action.cameraEffect === 'reset' || action.cameraEffect === 'none') {
+        setCameraEffect(null)
+      } else {
+        setCameraEffect(action.cameraEffect)
+        if (
+          action.cameraEffect === 'shake_light' ||
+          action.cameraEffect === 'shake_heavy' ||
+          action.cameraEffect === 'flash_white'
+        ) {
+          setTimeout(() => setCameraEffect(null), 700)
+        }
+      }
     }
 
     if (st.autoPlay && st.status === 'playing' && action) {
@@ -269,12 +308,15 @@ export function PreviewPage() {
 
       {/* Center: Galgame Theater Player */}
       <div ref={theaterContainerRef} className="flex-1 flex flex-col overflow-hidden bg-slate-950 relative">
+        <audio ref={audioRef} loop className="hidden" />
         <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
           <div className="w-full max-w-5xl">
             <VNStageCanvas
               projectId={projectId!}
               bgId={bgId}
               bgLabel={bgLabel}
+              timeOfDay={bgTimeOfDay}
+              atmosphere={bgAtmosphere}
               characters={characters}
               textDisplay={textDisplay}
               cameraEffect={cameraEffect}
@@ -323,6 +365,16 @@ export function PreviewPage() {
           >
             {hideUI ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             隐藏界面
+          </button>
+          <button
+            onClick={() => setIsMuted((m) => !m)}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+              isMuted ? 'bg-slate-800 text-slate-400' : bgmTrack ? 'bg-indigo-500/25 text-indigo-200' : 'hover:bg-white/10'
+            }`}
+            title={bgmTrack ? `当前 BGM: ${bgmTrack}` : '静音切换'}
+          >
+            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            {bgmTrack ? `BGM: ${bgmTrack}` : '静音'}
           </button>
           <button onClick={toggleFullscreen} className="p-2 rounded-lg hover:bg-white/10" title="全屏切换">
             <Maximize2 className="w-4 h-4" />

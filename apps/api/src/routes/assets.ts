@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Request, Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import multer from "multer";
 import { config } from "../config/index.js";
 import { readManifest, writeManifest } from "@novel2gal/asset";
@@ -395,6 +396,52 @@ export function createAssetRoutes() {
     };
     res.type(mime[ext] ?? "application/octet-stream");
     res.sendFile(actualFile);
+  });
+
+  const VALID_BGM_TRACKS = new Set(["daily", "warm", "romantic", "tense", "sad", "mysterious"]);
+
+  function resolveBundledAudioDir(): string {
+    let dir = path.dirname(fileURLToPath(import.meta.url));
+    for (let i = 0; i < 6; i++) {
+      const candidate = path.join(dir, "packages", "export", "assets", "audio");
+      if (fs.existsSync(candidate)) return candidate;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../packages/export/assets/audio");
+  }
+
+  // GET /audio/:trackId - Serve bundled CC0 BGM loops
+  router.get("/audio/:trackId", (req: Request, res: Response) => {
+    const rawId = param(req, "trackId").replace(/\.wav$/i, "").toLowerCase();
+    if (!VALID_BGM_TRACKS.has(rawId)) {
+      return sendApiError(res, 404, "AUDIO_NOT_FOUND", `Unknown audio track: ${rawId}`);
+    }
+    const audioPath = path.join(resolveBundledAudioDir(), `bgm_${rawId}.wav`);
+    if (!fs.existsSync(audioPath)) {
+      return sendApiError(res, 404, "AUDIO_NOT_FOUND", `Audio file missing: bgm_${rawId}.wav`);
+    }
+    res.type("audio/wav");
+    res.sendFile(audioPath);
+  });
+
+  // GET /projects/:id/assets/audio/:trackId - Serve project custom audio or bundled CC0 BGM
+  router.get("/projects/:id/assets/audio/:trackId", (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    const rawId = param(req, "trackId").replace(/\.wav$/i, "").toLowerCase();
+    if (!VALID_BGM_TRACKS.has(rawId)) {
+      return sendApiError(res, 404, "AUDIO_NOT_FOUND", `Unknown audio track: ${rawId}`);
+    }
+    const projectAudio = path.join(config.dataDir, "projects", projectId, "assets", "audio", `bgm_${rawId}.wav`);
+    const resolved = fs.existsSync(projectAudio)
+      ? projectAudio
+      : path.join(resolveBundledAudioDir(), `bgm_${rawId}.wav`);
+    if (!fs.existsSync(resolved)) {
+      return sendApiError(res, 404, "AUDIO_NOT_FOUND", `Audio file missing: bgm_${rawId}.wav`);
+    }
+    res.type("audio/wav");
+    res.sendFile(resolved);
   });
 
   return router;

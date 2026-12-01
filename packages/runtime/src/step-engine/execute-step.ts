@@ -3,8 +3,16 @@ import type { RenderAction } from "./step-types.js";
 
 export function executeStep(step: VNStep): RenderAction {
   switch (step.type) {
-    case "bg":
-      return { type: "setBackground", id: step.backgroundId, label: step.backgroundLabel };
+    case "bg": {
+      const s = step as any;
+      return {
+        type: "setBackground",
+        id: s.backgroundId,
+        label: s.backgroundLabel,
+        ...(s.timeOfDay ? { timeOfDay: s.timeOfDay } : {}),
+        ...(s.atmosphere ? { atmosphere: s.atmosphere } : {}),
+      };
+    }
     case "show":
       return {
         type: "showCharacter",
@@ -28,6 +36,14 @@ export function executeStep(step: VNStep): RenderAction {
       return { type: "wait", durationMs: step.durationMs ?? 1000 };
     case "transition":
       return { type: "transition", name: step.name, cameraEffect: step.cameraEffect };
+    case "bgm": {
+      const s = step as any;
+      return {
+        type: "setBgm",
+        trackId: s.trackId ?? "none",
+        ...(s.fadeMs !== undefined ? { fadeMs: s.fadeMs } : {}),
+      };
+    }
     case "scene_description":
       // IR v1.1: environmental description reads as narration to the player
       return { type: "showNarration", text: (step as { text?: string }).text ?? "" };

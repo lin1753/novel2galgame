@@ -93,9 +93,31 @@ export function generateScript(scripts: VNScript[]): string {
 
       switch (step.type) {
         case "bg": {
+          const b = step as BgStep & { timeOfDay?: string; atmosphere?: string };
           const t = lastTransition ?? "fade";
           lastTransition = null;
-          lines.push(`    scene bg ${sanitizeId((step as BgStep).backgroundId)} with ${t}`);
+          const bgTransforms: string[] = [];
+          if (b.atmosphere === "flashback") {
+            bgTransforms.push("bg_flashback");
+          } else if (b.timeOfDay === "sunset") {
+            bgTransforms.push("tint_sunset");
+          } else if (b.timeOfDay === "night") {
+            bgTransforms.push("tint_night");
+          }
+          const atClause = bgTransforms.length > 0 ? ` at ${bgTransforms.join(", ")}` : "";
+          lines.push(`    scene bg ${sanitizeId(b.backgroundId)}${atClause} with ${t}`);
+          break;
+        }
+
+        case "bgm": {
+          const m = step as any;
+          const fadeSec = ((typeof m.fadeMs === "number" ? m.fadeMs : 1000) / 1000).toFixed(1);
+          if (!m.trackId || m.trackId === "none") {
+            lines.push(`    stop music fadeout ${fadeSec}`);
+          } else {
+            const safeTrack = sanitizeId(String(m.trackId));
+            lines.push(`    play music "audio/bgm_${safeTrack}.wav" fadein ${fadeSec} fadeout ${fadeSec}`);
+          }
           break;
         }
 
@@ -148,7 +170,7 @@ export function generateScript(scripts: VNScript[]): string {
         case "scene_description":
         case "narration": {
           lastTransition = null;
-          const text = escapeRenpyString((step as any).text || "");
+          const text = formatRenpyDialogueText((step as any).text || "");
           lines.push(`    "${text}"${withClause}`);
           break;
         }
@@ -157,7 +179,7 @@ export function generateScript(scripts: VNScript[]): string {
           lastTransition = null;
           const s = step as any; // ActionStep
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
-          const text = escapeRenpyString(s.text || "");
+          const text = formatRenpyDialogueText(s.text || "");
           if (s.characterId) {
             // Can be styled in Ren'Py layer later
             lines.push(`    ${char} "{i}${text}{/i}"${withClause}`);
@@ -171,7 +193,7 @@ export function generateScript(scripts: VNScript[]): string {
           lastTransition = null;
           const s = step as SayStep;
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
-          const text = escapeRenpyString(s.text || "");
+          const text = formatRenpyDialogueText(s.text || "");
           lines.push(`    ${char} "${text}"${withClause}`);
           break;
         }
@@ -180,7 +202,7 @@ export function generateScript(scripts: VNScript[]): string {
           lastTransition = null;
           const s = step as ThoughtStep;
           const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
-          const text = escapeRenpyString(s.text || "");
+          const text = formatRenpyDialogueText(s.text || "");
           lines.push(`    ${char} "（${text}）"${withClause}`);
           break;
         }
@@ -203,6 +225,7 @@ export function generateScript(scripts: VNScript[]): string {
               zoom_in_slow: "camera at camera_zoom_in_slow",
               zoom_punch: "camera at camera_zoom_punch",
               flash_white: "with Fade(0.1, 0.3, 0.5, color=\"#fff\")",
+              reset: "camera at camera_reset",
             };
             if (effectMap[t.cameraEffect]) {
               lines.push(`    ${effectMap[t.cameraEffect]}`);
@@ -226,6 +249,14 @@ export function generateScript(scripts: VNScript[]): string {
   }
 
   return lines.join("\n");
+}
+
+/**
+ * Escape text for a Ren'Py double-quoted string literal, then inject gentle pauses
+ * `{w=0.25}` after Chinese ellipsis `……` and em-dash `——`.
+ */
+function formatRenpyDialogueText(str: string): string {
+  return escapeRenpyString(str).replace(/(……|——)(?!\{w=)/g, "$1{w=0.25}");
 }
 
 /**

@@ -29,4 +29,41 @@ describe("runtime executeStep for IR v1.1 types", () => {
     const a = executeStep({ stepId: "s", order: 0, type: "future_type" } as any);
     expect(a).toEqual({ type: "wait", durationMs: 0 });
   });
+
+  it("IR v1.2 types: bg timeOfDay/atmosphere, transition reset, and bgm", () => {
+    const bgAction = executeStep({
+      stepId: "s_bg",
+      order: 0,
+      type: "bg",
+      backgroundId: "cafe_interior",
+      backgroundLabel: "咖啡馆",
+      timeOfDay: "sunset",
+      atmosphere: "flashback",
+    } as any);
+    expect(bgAction).toEqual({
+      type: "setBackground",
+      id: "cafe_interior",
+      label: "咖啡馆",
+      timeOfDay: "sunset",
+      atmosphere: "flashback",
+    });
+
+    const resetAction = executeStep({
+      stepId: "s_tr",
+      order: 1,
+      type: "transition",
+      name: "cut",
+      cameraEffect: "reset",
+    } as any);
+    expect(resetAction).toEqual({ type: "transition", name: "cut", cameraEffect: "reset" });
+
+    const bgmAction = executeStep({
+      stepId: "s_bgm",
+      order: 2,
+      type: "bgm",
+      trackId: "romantic",
+      fadeMs: 1200,
+    } as any);
+    expect(bgmAction).toEqual({ type: "setBgm", trackId: "romantic", fadeMs: 1200 });
+  });
 });

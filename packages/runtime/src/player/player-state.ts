@@ -9,8 +9,10 @@ export interface PlayerState {
   totalSteps: number;
   autoPlay: boolean;
   autoPlayDelay: number;
-  charactersOnScreen: Map<string, { expression?: string; position?: string }>;
-  currentBackground: { id: string; label?: string } | null;
+  charactersOnScreen: Map<string, { expression?: string; position?: string; shotType?: string; emphasis?: string; enterEffect?: string }>;
+  currentBackground: { id: string; label?: string; timeOfDay?: string; atmosphere?: string } | null;
+  currentBgm: string | null;
+  currentCameraEffect: string | null;
   lastAction: RenderAction | null;
   currentText: TextDisplay | null;
 }
@@ -26,6 +28,8 @@ export function createPlayerState(): PlayerState {
     autoPlayDelay: 2000,
     charactersOnScreen: new Map(),
     currentBackground: null,
+    currentBgm: null,
+    currentCameraEffect: null,
     lastAction: null,
     currentText: null,
   };

@@ -1474,6 +1474,20 @@ apps/workbench       ✅ vite build
 
 ---
 
+### Phase 15: v2.0 架构全量优化与商业级演出对齐（Phase 1–4 ✅）
+
+**整体状态:** 全部四阶段开发与自动化门禁已完成（分支 `feature/v2-architecture-optimization`）。
+**核心方案:** [`docs/plans/architecture-v2-optimization-plan.md`](file:///D:/Project/novel2glagame/docs/plans/architecture-v2-optimization-plan.md)
+
+| Phase | 核心交付 | 关键文件 |
+|------|----------|----------|
+| **Phase 1** | 统一多模型连接池与三槽位（`textDirector` / `textFast` / `imageCloud`）、`AssetGenerationService` 单一真源、全路由 Zod + `validateIR`、5 步创作工作台与 `<VNStageCanvas />` 重塑 | `apps/api/src/{config,routes}/`, `packages/providers/src/image/`, `apps/workbench/src/` |
+| **Phase 2** | 纯 TS `chapter-runner.ts`（彻底移除 `@langchain/langgraph*` 与 `checkpoints.db`）、Pass 0 `WorldBible` v2.0 选角/地点母表、`scripts/serve-sft.py` 三 LoRA 启动常驻与 `<1ms` 热切换 | `packages/pipeline/src/runner/`, `packages/agents/src/{book-casting,local-sft}/`, `scripts/serve-sft.py`, `apps/workbench/src/pages/WorldBiblePage.tsx` |
+| **Phase 3** | IR v1.2 Schema（`bgm`、`reset`、`timeOfDay`、`atmosphere`）、`dialogue-splitter.ts` 0-Token 引号栈与引导语剥离、2500 字滑窗不回抄联合索引、有状态导演 `vn-mapping-agent.ts`、确定性舞台编译器 `compileStageScript()` | `packages/ir/src/`, `packages/agents/src/shared/dialogue-splitter.ts`, `packages/pipeline/src/compiler/stage-compiler.ts` |
+| **Phase 4** | 统一 2D 赛璐璐平视背景与 DDLC 七分身规范、能力自适应双轨立绘（参考图锁定躯干 + `2×2` 网格切分）+ 护线稿三级抠图 + `960×960` 归一化、6 首 CC0 原创循环 BGM（`.wav`）、Ren'Py `160px` 程序化 GUI 皮肤与 Web 剧院昼夜/氛围/音频对齐 | `packages/asset/src/{alpha-processor,provider-image-producer}.ts`, `scripts/generate-cc0-bgm.py`, `packages/export/src/renpy/`, `packages/runtime/src/`, `apps/workbench/src/{components/stage,pages/PreviewPage}.tsx` |
+
+---
+
 ## 文档归档说明（2026-10-02）
 
 `docs/` 已按类别归档（索引见 [`docs/README.md`](file:///D:/Project/novel2glagame/docs/README.md)）：

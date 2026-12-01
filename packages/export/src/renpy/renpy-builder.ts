@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Shared file-name sanitizer — must match the sanitizeId used in generated
  *  image statements, otherwise manifest paths never line up with the game */
@@ -9,11 +11,11 @@ function sanitizeManifestId(id: string): string {
     .replace(/^_|_$/g, "")
     .toLowerCase();
 }
-import path from "node:path";
 import type { GameBuilder, ExportInput, ExportResult, ExportStats } from "../common/export-types.js";
+import type { TimeOfDay, WorldBible } from "@novel2gal/core";
 import { validateIR } from "@novel2gal/ir";
 import { normalizeExpression } from "@novel2gal/agents";
-import { extractAssets, createEmptyManifest, writeManifest, DefaultResolver } from "@novel2gal/asset";
+import { extractAssets, createEmptyManifest, writeManifest, DefaultResolver, renderSvgToPngFile } from "@novel2gal/asset";
 import { generateScript } from "./script-generator.js";
 import { generateCharacters, generateCharacterImagesFromManifest } from "./character-generator.js";
 import { generatePlaceholders } from "./asset-manager.js";
@@ -163,6 +165,43 @@ export class RenPyBuilder implements GameBuilder {
         } catch {}
       }
 
+      // Load WorldBible v2.0 if present for exact location+time lighting lookup & cameo skip
+      let worldBible: WorldBible | null = null;
+      const cameoCharIds = new Set<string>();
+      const worldBiblePath = path.join(projectRoot, "world_bible.json");
+      if (fs.existsSync(worldBiblePath)) {
+        try {
+          worldBible = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8")) as WorldBible;
+          for (const entry of Object.values(worldBible.characters ?? {})) {
+            if (entry.roleTier === "cameo") cameoCharIds.add(entry.characterId);
+            if (entry.visualSpec && !characterPromptMap.has(entry.characterId)) {
+              characterPromptMap.set(
+                entry.characterId,
+                `2D anime visual novel sprite, clean lineart, cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`,
+              );
+            }
+            if ((entry.gender === "female" || entry.gender === "male") && !characterGenderMap.has(entry.characterId)) {
+              characterGenderMap.set(entry.characterId, entry.gender);
+            }
+          }
+        } catch {}
+      }
+
+      const bgTimeMap = new Map<string, TimeOfDay>();
+      for (const sc of input.scripts) {
+        for (const st of sc.steps as any[]) {
+          if (st.type === "bg" && st.backgroundId && st.timeOfDay) {
+            bgTimeMap.set(st.backgroundId, st.timeOfDay as TimeOfDay);
+          }
+        }
+      }
+
+      const BG_TIME_LIGHTING: Record<TimeOfDay, string> = {
+        day: "bright natural daytime sunlight, crisp clear lighting",
+        sunset: "golden hour sunset lighting, warm amber glow",
+        night: "quiet nighttime ambiance, cool indigo shadows with warm lights",
+      };
+
       // Also load from locked global character_profiles.json if present
       const globalProfilesPath = path.join(projectRoot, "character_profiles.json");
       if (fs.existsSync(globalProfilesPath)) {
@@ -219,15 +258,21 @@ export class RenPyBuilder implements GameBuilder {
       }
 
       for (const [id, label] of backgrounds) {
-        let bgPrompt = backgroundPromptMap.get(id) || (label ? backgroundPromptMap.get(label) : undefined);
+        const todMatch = id.match(/_(day|sunset|night)$/i);
+        const inferredTime = (bgTimeMap.get(id) ?? (todMatch ? (todMatch[1]!.toLowerCase() as TimeOfDay) : "day")) as TimeOfDay;
+        const baseLocId = id.replace(/_(day|sunset|night)$/i, "");
+        const bibleLoc = worldBible?.locations?.[baseLocId] ?? worldBible?.locations?.[id];
+
+        let bgPrompt =
+          backgroundPromptMap.get(id) ??
+          (bibleLoc
+            ? `${bibleLoc.visualDescription}, ${BG_TIME_LIGHTING[inferredTime] ?? BG_TIME_LIGHTING.day}, 2D anime visual novel background art, crisp painterly cel shading, 1.5m human eye-level camera, flat horizontal horizon, unobstructed foreground floor space for standing sprites, empty scenery with strictly no people.`
+            : label
+              ? backgroundPromptMap.get(label)
+              : undefined);
         if (!bgPrompt) {
-          // Substring / fuzzy match
-          for (const [k, p] of backgroundPromptMap.entries()) {
-            if ((label && (k.includes(label) || label.includes(k))) || (id && (k.includes(id) || id.includes(k)))) {
-              bgPrompt = p;
-              break;
-            }
-          }
+          const safeDesc = label || id.replace(/_/g, " ");
+          bgPrompt = `2D anime visual novel background illustration of ${safeDesc}, ${BG_TIME_LIGHTING[inferredTime] ?? BG_TIME_LIGHTING.day}, crisp painterly cel shading, 1.5m eye-level camera, flat horizontal horizon, unobstructed foreground floor space for standing sprites, empty scenery with strictly no people.`;
         }
         manifest.assets.background[id] = {
           type: "background",
@@ -240,16 +285,16 @@ export class RenPyBuilder implements GameBuilder {
 
       for (const [charId, expressions] of characters) {
         // M4: group tableau belongs to the CG/background path — skip solo
-        // sprite entries for isGroup characters (flagged in locked profiles;
-        // input.characters may also carry the flag from the pipeline).
+        // sprite entries for isGroup or WorldBible cameo characters.
         const charNamePre = characterNameMap.get(charId) || charId;
         const inputChar = input.characters.find((c) => c.characterId === charId) as any;
         if (
+          cameoCharIds.has(charId) ||
           groupCharIds.has(charId) ||
           (charNamePre && groupCharIds.has(`name:${charNamePre}`)) ||
           inputChar?.isGroup === true
         ) {
-          console.log(`[RenPyBuilder] Skipping sprite entries for group character ${charNamePre} (${charId}) — group tableau belongs to CG/background path`);
+          console.log(`[RenPyBuilder] Skipping sprite entries for non-sprite character ${charNamePre} (${charId})`);
           continue;
         }
         manifest.assets.character[charId] = {
@@ -279,7 +324,7 @@ export class RenPyBuilder implements GameBuilder {
               ? basePrompt
               : `${basePrompt}, expression: ${normExpr}`;
           } else {
-            prompt = `masterpiece, best quality, highres, absurdres, ${genderToken(charId, charName)}, solo, sprite, visual novel, official art, game cg, upper body, waist up, portrait, looking at viewer, ${charName}, expression: ${normExpr || "neutral"}, clean fine lineart, cel shading, simple background, solid white background`;
+            prompt = `2D anime visual novel sprite, high-budget cel shading, clean fine lineart, ${genderToken(charId, charName)}, solo, thigh-up cowboy shot, standing straight, looking at viewer, generous empty headroom at top edge, legs reaching bottom edge, ${charName}, expression: ${normExpr || "neutral"}, pure solid white background`;
           }
 
           manifest.assets.character[charId].expressions[normExpr] = {
@@ -308,6 +353,49 @@ export class RenPyBuilder implements GameBuilder {
       if (fs.existsSync(projectAssetDir)) {
         const copied = this.copyProjectAssets(projectAssetDir, gameDir);
         generatedFiles.push(...copied);
+      }
+
+      // 6c. Procedurally generate commercial-grade Ren'Py GUI skins (100% original SVG -> PNG)
+      const guiDir = path.join(gameDir, "gui");
+      fs.mkdirSync(guiDir, { recursive: true });
+      const textboxSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="160" viewBox="0 0 1280 160">
+        <defs>
+          <linearGradient id="tbGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1e172a" stop-opacity="0.88"/>
+            <stop offset="100%" stop-color="#110d1b" stop-opacity="0.93"/>
+          </linearGradient>
+        </defs>
+        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbGrad)" stroke="#f5a9c8" stroke-opacity="0.55" stroke-width="2"/>
+        <line x1="204" y1="14" x2="1076" y2="14" stroke="#ffd8e8" stroke-opacity="0.28" stroke-width="1.5"/>
+      </svg>`;
+      const nameboxSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="46" viewBox="0 0 240 46">
+        <defs>
+          <linearGradient id="nbGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#f28cb6" stop-opacity="0.94"/>
+            <stop offset="100%" stop-color="#d46a9c" stop-opacity="0.94"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="236" height="42" rx="12" ry="12" fill="url(#nbGrad)" stroke="#ffe8f2" stroke-opacity="0.7" stroke-width="1.5"/>
+      </svg>`;
+      const textboxPng = path.join(guiDir, "textbox.png");
+      const nameboxPng = path.join(guiDir, "namebox.png");
+      await renderSvgToPngFile(textboxSvg, textboxPng);
+      await renderSvgToPngFile(nameboxSvg, nameboxPng);
+      generatedFiles.push(textboxPng, nameboxPng);
+
+      // 6d. Copy bundled CC0 BGM loops into game/audio/ (project custom audio overrides if already present)
+      const audioDstDir = path.join(gameDir, "audio");
+      const bundledAudioDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "audio");
+      if (fs.existsSync(bundledAudioDir)) {
+        fs.mkdirSync(audioDstDir, { recursive: true });
+        for (const f of fs.readdirSync(bundledAudioDir)) {
+          if (!/\.(wav|ogg|mp3)$/i.test(f)) continue;
+          const dst = path.join(audioDstDir, f);
+          if (!fs.existsSync(dst)) {
+            fs.copyFileSync(path.join(bundledAudioDir, f), dst);
+            generatedFiles.push(dst);
+          }
+        }
       }
 
       // 7. Copy Chinese font for text rendering
@@ -379,7 +467,8 @@ A visual novel generated by **All Novel Can Be Galgame**.
 - Total Steps: ${input.scripts.reduce((s, sc) => s + sc.steps.length, 0)}
 - Characters: ${input.characters.length}
 - Backgrounds: ${bgCount}
-- IR Version: 1.0
+- IR Version: 1.2
+- Audio BGM Tracks: 6 CC0 ambient loops (game/audio/bgm_*.wav)
 
 ## About
 

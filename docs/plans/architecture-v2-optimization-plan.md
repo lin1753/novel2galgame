@@ -416,9 +416,9 @@ export interface WorldBible {
 ### Phase 4：能力自适应视觉资产管线 + `960×960` 归一化 + IR v1.2 商业级演出与端到端验收
 - **涉及包**：`packages/ir`、`packages/agents/src/visual-prompt`、`packages/asset`、`packages/export`、`packages/runtime`、`apps/workbench`
 - **关键任务**：
-  - [ ] **4.1 2D 画风词库与平视背景生成**：清除 3D CG / 摄影混杂模板，对齐 2D 赛璐璐光影词根与 1.5m 平视留白背景规范，严格按 `locationId + timeOfDay` 生成并复用背景。
-  - [ ] **4.2 双轨立绘与三级抠图 + `960×960` 归一化**：实现能力自适应路由（参考编辑轨含颈下躯干锁定 / `2×2` 网格裁切与异常补生回退轨）、原生 Alpha / `@imgly/background-removal-node` 净边抠图、DDLC 标准 `960×960` 头顶留白 7% 贴底归一化；打通 Art Studio 本地拖图替换自动归一化。
-  - [ ] **4.3 IR v1.2 听觉与商业级演出对齐**：扩展 IR v1.2（`reset`、`timeOfDay`、`atmosphere`、`bgm`）与 6 首 CC0 情绪 `.ogg`；在 Web `<VNStageCanvas />` 与 `packages/export`（Ren'Py ATL + 锁脸特写锚点 + 昼夜染调 + 心声微模糊 + 回忆滤镜 + 自绘 160px 对话框皮肤）两端完全对齐实现。
+  - [x] **4.1 2D 画风词库与平视背景生成**：清除 3D CG / 摄影混杂模板，对齐 2D 赛璐璐光影词根与 1.5m 平视留白背景规范，严格按 `locationId + timeOfDay` 生成并复用背景。
+  - [x] **4.2 双轨立绘与三级抠图 + `960×960` 归一化**：实现能力自适应路由（参考编辑轨含颈下躯干锁定 / `2×2` 网格裁切与异常补生回退轨）、原生 Alpha / `@imgly/background-removal-node` 净边抠图、DDLC 标准 `960×960` 头顶留白 7% 贴底归一化；打通 Art Studio 本地拖图替换自动归一化。
+  - [x] **4.3 IR v1.2 听觉与商业级演出对齐**：扩展 IR v1.2（`reset`、`timeOfDay`、`atmosphere`、`bgm`）与 6 首 CC0 情绪 `.ogg`；在 Web `<VNStageCanvas />` 与 `packages/export`（Ren'Py ATL + 锁脸特写锚点 + 昼夜染调 + 心声微模糊 + 回忆滤镜 + 自绘 160px 对话框皮肤）两端完全对齐实现。
 - **Phase 4 验收门禁（端到端真实样本验收）**：
   - 使用测试用真实小说分别通过至少两组生图配置（例如 Agnes 测试预设与另选 Flux/OpenAI 兼容源）完成全书建档 → 章节转译 → 资产生成 → Web 剧院试玩 → Ren'Py 导出实机启动；
   - 验证：导出工程 `game/images/` 全量真图无色块占位、主要角色多表情脸型与服装保持一致、白衬衫无破洞、不同角色站位身高比例一致、背景昼夜 100% 准确、特写镜头稳锁面部、全程具备循环情绪 BGM。

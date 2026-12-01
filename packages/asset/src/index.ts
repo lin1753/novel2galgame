@@ -3,6 +3,24 @@ export { readManifest, writeManifest, createEmptyManifest, setAssetEntry, setCha
 export { extractAssets, defaultAssetPath } from "./extractor.js";
 export { DefaultResolver } from "./resolver.js";
 export { isAssetCached, getMissingAssets, markAssetGenerated } from "./cache.js";
-export { ProviderImageProducer, genderTokenForEntry, saveBufferAsPng } from "./provider-image-producer.js";
-export type { ProviderImageProducerConfig } from "./provider-image-producer.js";
-export { removeWhiteBackground, hasTransparency } from "./alpha-processor.js";
+export {
+  ProviderImageProducer,
+  genderTokenForEntry,
+  saveBufferAsPng,
+  type ProviderImageProducerConfig,
+  type ExpressionSetResult,
+} from "./provider-image-producer.js";
+export {
+  removeWhiteBackground,
+  hasTransparency,
+  getTransparentRatio,
+  processCharacterTransparency,
+  normalizeSpriteTo960,
+  compositeFaceOverAnchor,
+  slice2x2ExpressionSheet,
+  renderSvgToPngFile,
+  type AlphaProcessOptions,
+  type TransparencyResult,
+  type NormalizedSpriteResult,
+  type SlicedExpressionItem,
+} from "./alpha-processor.js";

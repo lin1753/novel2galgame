@@ -7,8 +7,8 @@ import {
   markAssetGenerated,
   ProviderImageProducer,
   saveBufferAsPng,
-  removeWhiteBackground,
-  hasTransparency,
+  processCharacterTransparency,
+  normalizeSpriteTo960,
   type AssetManifest,
   type AssetEntry,
 } from "@novel2gal/asset";
@@ -49,6 +49,32 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
   const characterPrompts = new Map<string, string>();
   const characterGenders = new Map<string, "female" | "male">();
   const charIdToName = new Map<string, string>();
+
+  const cameoIds = new Set<string>();
+  const worldBiblePath = path.join(projectDir, "world_bible.json");
+  if (fs.existsSync(worldBiblePath)) {
+    try {
+      const wb = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
+      for (const entry of Object.values<any>(wb?.characters ?? {})) {
+        if (entry?.roleTier === "cameo" && entry?.characterId) {
+          cameoIds.add(entry.characterId);
+          continue;
+        }
+        if (entry?.characterId && entry?.visualSpec && !characterPrompts.has(entry.characterId)) {
+          characterPrompts.set(
+            entry.characterId,
+            `2D anime visual novel sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`,
+          );
+        }
+        if (entry?.canonicalName && !charIdToName.has(entry.characterId)) {
+          charIdToName.set(entry.characterId, entry.canonicalName);
+        }
+        if ((entry?.gender === "female" || entry?.gender === "male") && !characterGenders.has(entry.characterId)) {
+          characterGenders.set(entry.characterId, entry.gender);
+        }
+      }
+    } catch {}
+  }
 
   // Load global locked character profiles first if present
   const profilesPath = path.join(projectDir, "character_profiles.json");
@@ -140,7 +166,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
           }
         }
 
-        if ((step.type === "say" || step.type === "thought" || step.type === "show") && step.characterId) {
+        if ((step.type === "say" || step.type === "thought" || step.type === "show") && step.characterId && !cameoIds.has(step.characterId)) {
           const charId = step.characterId;
           const safeCharId = sanitizeAssetId(charId);
           if (!manifest.assets.character[charId]) {
@@ -382,23 +408,47 @@ export async function generateMissingProjectAssets(
     }
   }
 
+  const cameoIds = new Set<string>();
+  const worldBiblePath = path.join(projectDir, "world_bible.json");
+  if (fs.existsSync(worldBiblePath)) {
+    try {
+      const wb = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
+      for (const entry of Object.values<any>(wb?.characters ?? {})) {
+        if (entry?.roleTier === "cameo" && entry?.characterId) cameoIds.add(entry.characterId);
+      }
+    } catch {}
+  }
+
   for (const [charId, charAsset] of Object.entries(manifest.assets.character)) {
+    if (cameoIds.has(charId)) continue;
     const safeCharId = sanitizeAssetId(charId);
+    const pending: Array<{ key: string; file: string; entry: AssetEntry }> = [];
     for (const [expr, entry] of Object.entries(charAsset.expressions)) {
       const safeExpr = sanitizeAssetId(expr);
       const pngRel = `char/${safeCharId}/${safeExpr}.png`;
       if ((entry.status === "generated" || entry.status === "manual") && fs.existsSync(path.join(imagesRoot, pngRel))) {
         continue;
       }
-      try {
-        await producer.generate({ ...entry, file: pngRel, expression: expr }, imagesRoot);
-        markAssetGenerated(manifest, "character", charId, expr, pngRel, active.provider.name);
-        generated.push(pngRel);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg === "SKIP_UNKNOWN_CHARACTER") continue;
-        errors.push(`char:${charId}:${expr}: ${msg}`);
-      }
+      pending.push({
+        key: expr,
+        file: pngRel,
+        entry: { ...entry, file: pngRel, expression: expr },
+      });
+    }
+    if (pending.length === 0) continue;
+
+    const baseEntry = pending.find((p) => p.key === "neutral" || p.key === "default")?.entry ?? pending[0]!.entry;
+    const batchRes = await producer.generateCharacterExpressionSet(
+      { characterId: charId, baseEntry, expressions: pending },
+      imagesRoot,
+    );
+    for (const item of batchRes.generated) {
+      markAssetGenerated(manifest, "character", charId, item.expression, item.file, active.provider.name);
+      generated.push(item.file);
+    }
+    for (const errMsg of batchRes.errors) {
+      if (errMsg.includes("SKIP_UNKNOWN_CHARACTER")) continue;
+      errors.push(errMsg);
     }
   }
 
@@ -432,10 +482,8 @@ export async function saveUploadedAsset(
 
   if (input.type === "character") {
     try {
-      const transparent = await hasTransparency(targetPath);
-      if (!transparent) {
-        await removeWhiteBackground(targetPath);
-      }
+      await processCharacterTransparency(targetPath, targetPath);
+      await normalizeSpriteTo960(targetPath, targetPath);
     } catch {}
   }
 
