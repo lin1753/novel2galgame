@@ -5,7 +5,7 @@
 | 目录 | 内容 |
 |------|------|
 | [`design/`](design/) | **10 份 v1 设计文档**（原 `All Novel Can Be Galgame：*.txt`，去前缀重命名）：产品定位、目录结构/数据结构、Agent 协作工作流、AI 能力分层与模型路由、P0 任务拆解、核心 Agent 评测指标、工作台信息架构、MVP 清单与里程碑、数据治理与评测方案 |
-| [`plans/`](plans/) | **实施计划与问题追踪**：`character-bible-plan.md`（角色圣经 M1-M7，已完成）、`issue-tracker-rag-frontend.md`（A-G 七类问题全汇总 + 执行顺序）、phase12 视觉演出计划、管线稳定性优化计划 |
+| [`plans/`](plans/) | **实施计划与问题追踪**：`architecture-v2-optimization-plan.md`（**v2 架构优化最终定稿蓝图 v2.0，当前待实施主线**）、`character-bible-plan.md`（角色圣经 M1-M7，已完成）、`issue-tracker-rag-frontend.md`（A-G 七类问题全汇总）、phase12 视觉演出计划、管线稳定性优化计划 |
 | [`handovers/`](handovers/) | **跨 AI 协作交接文档**（Claude ↔ Gemini/Antigravity）：phase12/phase13 交接、模型配置幽灵 bug 交接、splitText 重写交接 |
 | [`audits/`](audits/) | **审计与实证报告**：全量代码质量审计手册、RAG/视觉诚实审计、Gemini 报告真实性独立验证、phase12 实测数据分析、7 小说多轮实证、项目状态报告 |
 | [`research/`](research/) | **Galgame 行业调研**：制作规范与演出设计指南、标杆级方案深度调研、10 部神作拆解、视觉演出问题诊断 |
@@ -32,6 +32,7 @@
 
 | 文档 | 内容 |
 |------|------|
+| [**architecture-v2-optimization-plan.md**](plans/architecture-v2-optimization-plan.md) | **v2 架构优化最终定稿方案（待实施主线）**：三槽位灵活多模型路由与预检、前后端三层靶向重构与 5 步创作者工作台、Pass 0 全书 World Bible、冻结本地 LoRA 复活、整场景导演 + StageCompiler、能力自适应立绘（含 DDLC 标准 960×960 归一化与 ONNX 抠图）及 IR v1.2 商业级演出闭环 |
 | [character-bible-plan.md](plans/character-bible-plan.md) | 角色圣经方案（性别链路/成语词典/题材风格/RAG 双向/演出对齐/迁移/验收），**M1-M7 全部完成** |
 | [issue-tracker-rag-frontend.md](plans/issue-tracker-rag-frontend.md) | A-G 七类问题全汇总（存储/检索质量/管线/双管线/前端），含 §G 执行顺序；B5/B6/D3/D4 为 M7 实测新增 |
 | [phase12-visual-staging-plan.md](plans/phase12-visual-staging-plan.md) | 视觉演出体系设计（已完成） |

@@ -1,31 +1,58 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import {
+  Play,
+  Pause,
+  SkipForward,
+  SkipBack,
+  Bug,
+  ChevronRight,
+  History,
+  EyeOff,
+  Eye,
+  Maximize2,
+  X,
+} from 'lucide-react'
 import { sceneService } from '@/services/scenes'
 import { chapterService } from '@/services/chapters'
 import { PlayerController } from '@novel2gal/runtime'
-import type { RenderAction, TextDisplay } from '@novel2gal/runtime'
-import type { VNScript } from '@novel2gal/core'
-import { Play, Pause, SkipForward, SkipBack, Bug, ChevronRight, ImageIcon } from 'lucide-react'
+import type { RenderAction } from '@novel2gal/runtime'
+import {
+  VNStageCanvas,
+  type StageCharacterState,
+  type StageTextDisplay,
+} from '@/components/stage/VNStageCanvas'
+import { queryKeys } from '@/lib/queryKeys'
 
-function assetImageUrl(projectId: string, type: string, filePath: string): string {
-  return `/api/projects/${projectId}/assets/image/${type}/${filePath}`
-}
-
-function actionToDisplay(action: RenderAction | null): TextDisplay | null {
+function actionToDisplay(action: RenderAction | null): StageTextDisplay | null {
   if (!action) return null
   switch (action.type) {
-    case 'showNarration': return { mode: 'narration', text: action.text }
-    case 'showDialogue': return { mode: 'dialogue', text: action.text, characterId: action.characterId, displayName: action.displayName }
-    case 'showThought': return { mode: 'thought', text: action.text, characterId: action.characterId, displayName: action.displayName }
-    default: return null
+    case 'showNarration':
+      return { mode: 'narration', text: action.text }
+    case 'showDialogue':
+      return {
+        mode: 'dialogue',
+        text: action.text,
+        characterId: action.characterId,
+        displayName: action.displayName,
+      }
+    case 'showThought':
+      return {
+        mode: 'thought',
+        text: action.text,
+        characterId: action.characterId,
+        displayName: action.displayName,
+      }
+    default:
+      return null
   }
 }
 
 export function PreviewPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const { data: chapters } = useQuery({
-    queryKey: ['chapters', projectId],
+    queryKey: queryKeys.chapters(projectId),
     queryFn: () => chapterService.list(projectId!),
     enabled: !!projectId,
   })
@@ -33,51 +60,73 @@ export function PreviewPage() {
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null)
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null)
   const [debugMode, setDebugMode] = useState(false)
-  const [script, setScript] = useState<VNScript | null>(null)
+  const [hideUI, setHideUI] = useState(false)
+  const [backlogOpen, setBacklogOpen] = useState(false)
+  const [backlog, setBacklog] = useState<StageTextDisplay[]>([])
+
   const [currentAction, setCurrentAction] = useState<RenderAction | null>(null)
-  const [textDisplay, setTextDisplay] = useState<TextDisplay | null>(null)
+  const [textDisplay, setTextDisplay] = useState<StageTextDisplay | null>(null)
   const [bgId, setBgId] = useState<string>('default')
   const [bgLabel, setBgLabel] = useState<string>('')
-  const [characters, setCharacters] = useState<Map<string, { expression?: string; position?: string; shotType?: string; scale?: number; emphasis?: string; enterEffect?: string }>>(new Map())
+  const [characters, setCharacters] = useState<Map<string, StageCharacterState>>(new Map())
   const [cameraEffect, setCameraEffect] = useState<string | null>(null)
   const [stepIndex, setStepIndex] = useState(0)
   const [totalSteps, setTotalSteps] = useState(0)
   const [status, setStatus] = useState<string>('idle')
-  // Mirror of the backend sanitizeId — asset files are written under this name
-const sanitizeAssetId = (id: string): string =>
-  id.replace(/[^a-zA-Z0-9_一-鿿]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").toLowerCase();
+  const [isAutoPlay, setIsAutoPlay] = useState(false)
 
-const controllerRef = useRef<PlayerController | null>(null)
+  const controllerRef = useRef<PlayerController | null>(null)
   const autoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const theaterContainerRef = useRef<HTMLDivElement | null>(null)
 
-  // Fetch scenes for selected chapter
   const { data: scenes } = useQuery({
-    queryKey: ['scenes', selectedChapterId],
+    queryKey: queryKeys.scenes(projectId, selectedChapterId),
     queryFn: () => sceneService.listByChapter(projectId!, selectedChapterId!),
     enabled: !!projectId && !!selectedChapterId,
   })
 
-  // Fetch script when scene selected
   const { data: scriptData } = useQuery({
-    queryKey: ['script', projectId, selectedSceneId],
+    queryKey: queryKeys.script(projectId, selectedSceneId),
     queryFn: () => sceneService.getScript(projectId!, selectedSceneId!),
     enabled: !!projectId && !!selectedSceneId,
   })
 
-  useEffect(() => {
-    if (scriptData) {
-      setScript(scriptData)
-      const ctrl = new PlayerController(scriptData)
-      controllerRef.current = ctrl
-      const state = ctrl.getState()
-      setTotalSteps(state.totalSteps)
-      setStepIndex(0)
-      setStatus(state.status)
-      setCharacters(new Map())
+  const syncFromState = (ctrl: PlayerController, activeSpeakerId?: string) => {
+    const st = ctrl.getState()
+    setStepIndex(st.currentStepIndex)
+    setTotalSteps(st.totalSteps)
+    setStatus(st.status)
+    setIsAutoPlay(st.autoPlay)
+    if (st.currentBackground) {
+      setBgId(st.currentBackground.id)
+      setBgLabel(st.currentBackground.label ?? '')
+    } else {
       setBgId('default')
       setBgLabel('')
-      setTextDisplay(null)
+    }
+
+    const nextChars = new Map<string, StageCharacterState>()
+    for (const [cid, c] of st.charactersOnScreen.entries()) {
+      const autoEmphasis =
+        st.charactersOnScreen.size >= 2 && activeSpeakerId
+          ? cid === activeSpeakerId
+            ? 'focus'
+            : 'dim'
+          : (c as StageCharacterState).emphasis
+      nextChars.set(cid, { ...(c as StageCharacterState), emphasis: autoEmphasis })
+    }
+    setCharacters(nextChars)
+    setTextDisplay(st.currentText)
+  }
+
+  useEffect(() => {
+    if (scriptData) {
+      const ctrl = new PlayerController(scriptData)
+      controllerRef.current = ctrl
+      setBacklog([])
+      setCameraEffect(null)
       setCurrentAction(null)
+      syncFromState(ctrl)
     }
   }, [scriptData])
 
@@ -92,41 +141,28 @@ const controllerRef = useRef<PlayerController | null>(null)
     const ctrl = controllerRef.current
     if (!ctrl) return
     const { action, autoWait } = ctrl.advance()
-    const state = ctrl.getState()
+    const st = ctrl.getState()
 
     setCurrentAction(action)
-    setStepIndex(state.currentStepIndex)
-    setStatus(state.status)
+    const display = actionToDisplay(action)
+    if (display) {
+      setBacklog((prev) => [...prev.slice(-99), display])
+    }
 
-    if (action) {
-      switch (action.type) {
-        case 'setBackground':
-          setBgId(action.id)
-          setBgLabel(action.label ?? '')
-          break
-        case 'showCharacter':
-          setCharacters(new Map(state.charactersOnScreen))
-          break
-        case 'hideCharacter':
-          setCharacters(new Map(state.charactersOnScreen))
-          break
-        case 'showNarration':
-        case 'showDialogue':
-        case 'showThought':
-          setTextDisplay(actionToDisplay(action))
-          break
-        case 'transition':
-          if (action.cameraEffect) {
-            setCameraEffect(action.cameraEffect)
-            setTimeout(() => setCameraEffect(null), 600)
-          }
-          break
-      }
+    const speakerId =
+      action?.type === 'showDialogue' || action?.type === 'showThought'
+        ? action.characterId
+        : undefined
+    syncFromState(ctrl, speakerId)
 
-      if (state.autoPlay && state.status === 'playing') {
-        const delay = autoWait ? (action.type === 'wait' ? action.durationMs : 800) : state.autoPlayDelay
-        autoPlayTimerRef.current = setTimeout(() => doAdvance(), delay)
-      }
+    if (action?.type === 'transition' && action.cameraEffect) {
+      setCameraEffect(action.cameraEffect)
+      setTimeout(() => setCameraEffect(null), 700)
+    }
+
+    if (st.autoPlay && st.status === 'playing' && action) {
+      const delay = autoWait ? (action.type === 'wait' ? action.durationMs : 800) : st.autoPlayDelay
+      autoPlayTimerRef.current = setTimeout(() => doAdvance(), delay)
     }
   }, [])
 
@@ -140,56 +176,58 @@ const controllerRef = useRef<PlayerController | null>(null)
     const ctrl = controllerRef.current
     if (!ctrl) return
     const action = ctrl.goBack()
-    const state = ctrl.getState()
-    setStepIndex(state.currentStepIndex)
-    setStatus(state.status)
     setCurrentAction(action)
-    setTextDisplay(state.currentText)
-    setCharacters(new Map(state.charactersOnScreen))
-    if (state.currentBackground) {
-      setBgId(state.currentBackground.id)
-      setBgLabel(state.currentBackground.label ?? '')
-    }
+    syncFromState(ctrl)
   }, [clearAutoPlay])
 
   const handleToggleAutoPlay = useCallback(() => {
     const ctrl = controllerRef.current
     if (!ctrl) return
-    const state = ctrl.getState()
-    const newAutoPlay = !state.autoPlay
-    ctrl.setAutoPlay(newAutoPlay)
-    if (newAutoPlay) {
+    const next = !ctrl.getState().autoPlay
+    ctrl.setAutoPlay(next)
+    setIsAutoPlay(next)
+    if (next) {
       doAdvance()
     } else {
       clearAutoPlay()
     }
   }, [clearAutoPlay, doAdvance])
 
-  const handleAreaClick = useCallback(() => {
-    if (status === 'playing') handleNext()
-  }, [status, handleNext])
-
-  // Cleanup auto-play on unmount
+  // Keyboard shortcuts
   useEffect(() => {
-    return () => clearAutoPlay()
-  }, [clearAutoPlay])
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === 'h' || e.key === 'H') {
+        setHideUI((v) => !v)
+      } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
+        handleNext()
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        handleBack()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleNext, handleBack])
 
-  const posToStyle = (pos?: string) => {
-    switch (pos) {
-      case 'left_far':  return 'left-[12%]'
-      case 'left':      return 'left-[30%]'
-      case 'center':    return 'left-[50%]'
-      case 'right':     return 'left-[70%]'
-      case 'right_far': return 'left-[88%]'
-      default:          return 'left-[50%]'
+  useEffect(() => () => clearAutoPlay(), [clearAutoPlay])
+
+  const toggleFullscreen = () => {
+    const el = theaterContainerRef.current
+    if (!el) return
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    } else {
+      el.requestFullscreen?.().catch(() => {})
     }
   }
 
   return (
-    <div className="flex gap-4 h-full -m-6 p-0">
+    <div className="flex gap-0 h-full -m-6">
       {/* Left: Chapter/Scene navigation */}
-      <aside className="w-52 border-r border-border overflow-auto shrink-0 p-4">
-        <h3 className="font-medium mb-3 text-sm text-muted-foreground">章节/场景</h3>
+      <aside className="w-56 border-r border-border overflow-auto shrink-0 p-3 bg-sidebar/50">
+        <h3 className="font-semibold mb-3 text-xs text-deep-purple px-1">剧院试玩目录</h3>
         <div className="space-y-1">
           {chapters?.map((ch) => (
             <div key={ch.chapterId}>
@@ -197,25 +235,24 @@ const controllerRef = useRef<PlayerController | null>(null)
                 onClick={() => {
                   setSelectedChapterId(ch.chapterId)
                   setSelectedSceneId(null)
-                  setScript(null)
                 }}
-                className={`w-full text-left px-2 py-1.5 rounded text-xs transition-colors ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                   selectedChapterId === ch.chapterId
-                    ? 'bg-sidebar-accent text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-sakura/20 text-deep-purple font-semibold'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
-                {ch.title}
+                第{ch.index + 1}章 {ch.title}
               </button>
               {selectedChapterId === ch.chapterId && scenes && (
-                <div className="ml-3 space-y-0.5 mt-0.5">
+                <div className="ml-3 space-y-0.5 mt-1 pl-2 border-l border-border">
                   {scenes.map((sc, i) => (
                     <button
                       key={sc.sceneId}
                       onClick={() => setSelectedSceneId(sc.sceneId)}
-                      className={`w-full text-left px-2 py-1 rounded text-xs transition-colors flex items-center gap-1 ${
+                      className={`w-full text-left px-2 py-1 rounded-lg text-xs transition-colors flex items-center gap-1 ${
                         selectedSceneId === sc.sceneId
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-primary/15 text-deep-purple font-medium'
                           : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -230,176 +267,129 @@ const controllerRef = useRef<PlayerController | null>(null)
         </div>
       </aside>
 
-      {/* Center: VN playback area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <div
-          className={`relative flex-1 bg-black/90 overflow-hidden cursor-pointer select-none ${
-            cameraEffect === 'shake_heavy' ? 'animate-shake-heavy' :
-            cameraEffect === 'shake_light' ? 'animate-shake-light' :
-            cameraEffect === 'flash_white' ? 'animate-flash' : ''
-          }`}
-          onClick={handleAreaClick}
-          style={{ aspectRatio: '16/9', maxHeight: 'calc(100vh - 200px)' }}
-        >
-          {/* Background */}
-          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900">
-            {bgId !== 'default' ? (
-              <img
-                key={bgId}
-                src={assetImageUrl(projectId!, 'bg', `${sanitizeAssetId(bgId)}.png`)}
-                alt={bgLabel}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  // Fallback to placeholder if image fails to load
-                  (e.target as HTMLImageElement).style.display = 'none'
-                }}
-              />
-            ) : null}
-            {/* Fallback text overlay when no image */}
-            <span className="absolute text-slate-500 text-sm pointer-events-none">
-              {bgId === 'default' ? '选择场景开始预览' : `背景: ${bgLabel || bgId}`}
-            </span>
+      {/* Center: Galgame Theater Player */}
+      <div ref={theaterContainerRef} className="flex-1 flex flex-col overflow-hidden bg-slate-950 relative">
+        <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
+          <div className="w-full max-w-5xl">
+            <VNStageCanvas
+              projectId={projectId!}
+              bgId={bgId}
+              bgLabel={bgLabel}
+              characters={characters}
+              textDisplay={textDisplay}
+              cameraEffect={cameraEffect}
+              status={status}
+              hideUI={hideUI}
+              onStageClick={() => {
+                if (hideUI) setHideUI(false)
+                else if (status === 'playing' || status === 'idle') handleNext()
+              }}
+              className="shadow-2xl border border-white/10"
+            />
           </div>
-
-          {/* Characters */}
-          {Array.from(characters.entries()).map(([id, char]) => {
-            const scaleMap: Record<string, number> = {
-              full_body: 0.82,
-              thigh: 0.90,
-              waist: 1.0,
-              bust: 1.20,
-              closeup: 1.50,
-            }
-            const shotScale = char.scale ?? scaleMap[char.shotType ?? 'waist'] ?? 1.0
-            
-            // For dimming background characters
-            const filter = char.emphasis === 'dim' ? 'brightness(0.6) saturate(0.8)' : 'brightness(1.0)'
-            const zIndex = char.emphasis === 'dim' ? 10 : 20
-
-            return (
-              <div
-                key={id}
-                className={`absolute bottom-0 ${posToStyle(char.position)} transition-all duration-500 ease-out`}
-                style={{
-                  width: '26%',          // Base width relative to screen
-                  height: '80%',         // Base height relative to screen
-                  transform: `translateX(-50%) scale(${shotScale})`,
-                  transformOrigin: 'bottom center', // Scale from the bottom anchor point
-                  filter,
-                  zIndex,
-                }}
-              >
-                <img
-                  src={assetImageUrl(projectId!, 'char', `${sanitizeAssetId(id)}/${sanitizeAssetId(char.expression ?? 'default')}.png`)}
-                  alt={id}
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = 'none'
-                  }}
-                />
-                {/* Fallback placeholder */}
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-700/60 rounded-lg border border-slate-600 pointer-events-none" style={{ display: 'none' }}>
-                  <span className="text-xs text-slate-400 text-center p-2">
-                    {id}
-                    {char.expression && <span className="block text-[10px]">{char.expression}</span>}
-                  </span>
-                </div>
-              </div>
-            )
-          })}
-
-          {/* Text box */}
-          {textDisplay && (
-            <div className="absolute bottom-0 left-0 right-0 bg-black/80 backdrop-blur-sm border-t border-slate-700 p-4">
-              {textDisplay.mode === 'dialogue' && textDisplay.displayName && (
-                <div className="text-primary font-medium text-sm mb-1">{textDisplay.displayName}</div>
-              )}
-              {textDisplay.mode === 'thought' && textDisplay.displayName && (
-                <div className="text-rose-500 font-medium text-sm mb-1 italic">{textDisplay.displayName} (内心)</div>
-              )}
-              <p className={`text-sm leading-relaxed ${
-                textDisplay.mode === 'narration' ? 'text-slate-300 italic' :
-                textDisplay.mode === 'thought' ? 'text-rose-400 italic' :
-                'text-white'
-              }`}>
-                {textDisplay.text}
-              </p>
-            </div>
-          )}
-
-          {/* Status indicator */}
-          {status === 'ended' && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-              <p className="text-white text-lg">场景结束</p>
-            </div>
-          )}
         </div>
 
-        {/* Controls */}
-        <div className="flex items-center justify-center gap-2 py-3 border-t border-border bg-background">
-          <button onClick={handleBack} className="p-2 rounded hover:bg-secondary" title="后退">
+        {/* Theater Controls Bar */}
+        <div className="flex items-center justify-center gap-2 py-2.5 px-4 border-t border-white/10 bg-slate-900 text-slate-200">
+          <button onClick={handleBack} className="p-2 rounded-lg hover:bg-white/10" title="后退 (←)">
             <SkipBack className="w-4 h-4" />
           </button>
-          <button onClick={handleNext} className="p-2 rounded hover:bg-secondary" title="下一步">
+          <button onClick={handleNext} className="p-2 rounded-lg hover:bg-white/10" title="下一步 (Space / →)">
             <SkipForward className="w-4 h-4" />
           </button>
           <button
             onClick={handleToggleAutoPlay}
-            className={`p-2 rounded ${controllerRef.current?.getState().autoPlay ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary'}`}
+            className={`p-2 rounded-lg ${isAutoPlay ? 'bg-primary text-white' : 'hover:bg-white/10'}`}
             title="自动播放"
           >
-            <Play className="w-4 h-4" />
+            {isAutoPlay ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           </button>
-          <span className="text-xs text-muted-foreground ml-2">
+          <span className="text-xs text-slate-400 mx-2 font-mono">
             {stepIndex} / {totalSteps}
           </span>
           <button
+            onClick={() => setBacklogOpen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs hover:bg-white/10"
+            title="历史对白记录"
+          >
+            <History className="w-3.5 h-3.5" /> 对白历史
+          </button>
+          <button
+            onClick={() => setHideUI((v) => !v)}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+              hideUI ? 'bg-sakura/30 text-white' : 'hover:bg-white/10'
+            }`}
+            title="隐藏对话框看立绘 (快捷键 H)"
+          >
+            {hideUI ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            隐藏界面
+          </button>
+          <button onClick={toggleFullscreen} className="p-2 rounded-lg hover:bg-white/10" title="全屏切换">
+            <Maximize2 className="w-4 h-4" />
+          </button>
+          <button
             onClick={() => setDebugMode(!debugMode)}
-            className={`p-2 rounded ml-2 ${debugMode ? 'bg-yellow-500/20 text-yellow-500' : 'hover:bg-secondary'}`}
-            title="调试模式"
+            className={`p-2 rounded-lg ml-2 ${debugMode ? 'bg-amber-500/25 text-amber-300' : 'hover:bg-white/10'}`}
+            title="导演调试面板"
           >
             <Bug className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Backlog Modal */}
+        {backlogOpen && (
+          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-center p-6">
+            <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-2xl w-full flex flex-col overflow-hidden text-slate-100">
+              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <span className="text-sm font-semibold">历史对白记录 ({backlog.length})</span>
+                <button onClick={() => setBacklogOpen(false)} className="p-1 rounded hover:bg-white/10">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+                {backlog.length === 0 && (
+                  <p className="text-center text-slate-400 py-8">尚未播放任何对白或旁白</p>
+                )}
+                {backlog.map((item, idx) => (
+                  <div key={idx} className="border-b border-white/5 pb-2">
+                    {item.displayName && (
+                      <div className="text-xs font-semibold text-sakura mb-0.5">{item.displayName}</div>
+                    )}
+                    <p className="text-slate-200 leading-relaxed">{item.text}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Right: Info panel */}
-      <aside className="w-56 border-l border-border p-4 shrink-0 overflow-auto">
-        <h3 className="font-medium mb-3 text-sm text-muted-foreground">信息面板</h3>
-        <div className="space-y-3 text-xs">
-          <div>
-            <span className="text-muted-foreground">状态:</span>
-            <span className="ml-2">{status}</span>
-          </div>
-          <div>
-            <span className="text-muted-foreground">步骤:</span>
-            <span className="ml-2">{stepIndex} / {totalSteps}</span>
-          </div>
-          {selectedSceneId && (
-            <div>
-              <span className="text-muted-foreground">场景:</span>
-              <span className="ml-2 break-all">{selectedSceneId}</span>
-            </div>
-          )}
-
-          {debugMode && currentAction && (
-            <div className="mt-4 p-2 bg-muted rounded text-xs">
-              <p className="font-medium mb-1">Debug: 当前 Action</p>
-              <pre className="whitespace-pre-wrap break-all">{JSON.stringify(currentAction, null, 2)}</pre>
-            </div>
-          )}
-
-          {debugMode && (
-            <div className="mt-2 p-2 bg-muted rounded text-xs">
-              <p className="font-medium mb-1">Debug: 角色状态</p>
+      {/* Right: Optional Debug Info Panel */}
+      {debugMode && (
+        <aside className="w-64 border-l border-border p-4 shrink-0 overflow-auto bg-card">
+          <h3 className="font-medium mb-3 text-sm text-deep-purple">舞台调试状态</h3>
+          <div className="space-y-3 text-xs">
+            <div>状态: <strong>{status}</strong></div>
+            <div>步骤: <strong>{stepIndex} / {totalSteps}</strong></div>
+            {selectedSceneId && <div className="break-all text-muted-foreground">{selectedSceneId}</div>}
+            {currentAction && (
+              <div className="p-2 bg-muted rounded">
+                <p className="font-medium mb-1">当前 Action</p>
+                <pre className="whitespace-pre-wrap break-all text-[11px]">{JSON.stringify(currentAction, null, 2)}</pre>
+              </div>
+            )}
+            <div className="p-2 bg-muted rounded">
+              <p className="font-medium mb-1">台上角色</p>
               {Array.from(characters.entries()).map(([id, c]) => (
-                <div key={id}>{id}: {c.expression ?? '-'} @ {c.position ?? 'center'}</div>
+                <div key={id} className="text-[11px]">
+                  {id}: {c.expression ?? '-'} @ {c.position ?? 'center'} ({c.shotType ?? 'waist'} / {c.emphasis ?? 'normal'})
+                </div>
               ))}
               {characters.size === 0 && <p className="text-muted-foreground">无角色</p>}
             </div>
-          )}
-        </div>
-      </aside>
+          </div>
+        </aside>
+      )}
     </div>
   )
 }

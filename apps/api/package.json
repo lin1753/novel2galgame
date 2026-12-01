@@ -15,6 +15,7 @@
     "@novel2gal/asset": "workspace:*",
     "@novel2gal/core": "workspace:*",
     "@novel2gal/export": "workspace:*",
+    "@novel2gal/ir": "workspace:*",
     "@novel2gal/pipeline": "workspace:*",
     "@novel2gal/providers": "workspace:*",
     "@novel2gal/rag": "workspace:*",
@@ -23,7 +24,8 @@
     "dotenv": "^16.4.0",
     "express": "^4.21.0",
     "multer": "^1.4.5-lts.1",
-    "uuid": "^11.0.0"
+    "uuid": "^11.0.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

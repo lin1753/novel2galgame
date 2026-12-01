@@ -62,10 +62,20 @@ export const projectService = {
       method: 'POST',
     }),
 
-  autoExport: (id: string, body?: { model?: string; maxChapters?: number; generateAssets?: boolean }) =>
+  autoExport: (id: string, body?: { model?: string; maxChapters?: number | null; generateAssets?: boolean }) =>
     request<{ status: string; projectId: string; taskId?: string }>(`/projects/${id}/auto-export`, {
       method: 'POST',
       body: JSON.stringify(body ?? {}),
+    }),
+
+  resetFailedChapters: (id: string) =>
+    request<{ success: boolean; resetCount: number }>(`/projects/${id}/chapters/reset-failed`, {
+      method: 'POST',
+    }),
+
+  reindex: (id: string) =>
+    request<{ success: boolean; projectId: string; chaptersIndexed: number; scenesIndexed: number }>(`/projects/${id}/reindex`, {
+      method: 'POST',
     }),
 
   cancelAutoExportChapter: (id: string, chapterId: string) =>

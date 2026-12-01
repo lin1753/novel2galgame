@@ -1,30 +1,73 @@
 import { useState } from 'react'
-import { Plus, Trash2, GripVertical, Image, User, EyeOff, MessageCircle, Brain, Clock, Zap, ArrowRight } from 'lucide-react'
+import {
+  Plus,
+  Trash2,
+  GripVertical,
+  Image,
+  User,
+  EyeOff,
+  MessageCircle,
+  Brain,
+  Clock,
+  Zap,
+  Activity,
+  Sparkles,
+} from 'lucide-react'
 import type { VNStep } from '@novel2gal/core'
 
 const stepIcons: Record<string, typeof Image> = {
-  bg: Image, show: User, hide: EyeOff, narration: MessageCircle,
-  say: MessageCircle, thought: Brain, pause: Clock, transition: Zap,
+  bg: Image,
+  show: User,
+  hide: EyeOff,
+  narration: MessageCircle,
+  say: MessageCircle,
+  thought: Brain,
+  action: Activity,
+  scene_description: Sparkles,
+  pause: Clock,
+  transition: Zap,
 }
 
 const stepColors: Record<string, string> = {
-  bg: 'bg-amber-100 text-amber-700', show: 'bg-emerald-100 text-emerald-700',
-  hide: 'bg-gray-100 text-gray-500', narration: 'bg-slate-100 text-slate-600',
-  say: 'bg-amber-100 text-amber-600', thought: 'bg-rose-100 text-rose-600',
-  pause: 'bg-orange-100 text-orange-600', transition: 'bg-stone-100 text-stone-600',
+  bg: 'bg-amber-100 text-amber-800',
+  show: 'bg-emerald-100 text-emerald-800',
+  hide: 'bg-slate-100 text-slate-600',
+  narration: 'bg-slate-100 text-slate-700',
+  say: 'bg-rose-100 text-rose-700',
+  thought: 'bg-purple-100 text-purple-700',
+  action: 'bg-sky-100 text-sky-700',
+  scene_description: 'bg-teal-100 text-teal-700',
+  pause: 'bg-orange-100 text-orange-700',
+  transition: 'bg-stone-200 text-stone-700',
 }
 
 function getStepPreview(step: VNStep): string {
+  const s = step as any
   switch (step.type) {
-    case 'bg': return (step as any).backgroundLabel ?? (step as any).backgroundId ?? ''
-    case 'show': return `${(step as any).characterId} ${(step as any).expression ?? ''}`.trim()
-    case 'hide': return (step as any).characterId ?? ''
-    case 'narration': case 'say': case 'thought':
-      const text = (step as any).text ?? ''
-      return text.length > 40 ? text.slice(0, 40) + '...' : text
-    case 'pause': return `${(step as any).durationMs ?? 1000}ms`
-    case 'transition': return (step as any).name ?? 'fade'
-    default: return ''
+    case 'bg':
+      return s.backgroundLabel ?? s.backgroundId ?? ''
+    case 'show':
+      return `${s.characterId ?? ''} ${s.expression ?? ''} (${s.position ?? 'center'})`.trim()
+    case 'hide':
+      return s.characterId ?? ''
+    case 'action': {
+      const prefix = s.characterName ?? s.characterId ?? ''
+      const txt = s.text ?? ''
+      return `${prefix ? `[${prefix}] ` : ''}${txt.length > 36 ? txt.slice(0, 36) + '...' : txt}`
+    }
+    case 'scene_description':
+    case 'narration':
+    case 'say':
+    case 'thought': {
+      const text = s.text ?? ''
+      return text.length > 42 ? text.slice(0, 42) + '...' : text
+    }
+    case 'pause':
+      return `${s.durationMs ?? 1000}ms`
+    case 'transition':
+      return `${s.name ?? 'fade'}${s.cameraEffect && s.cameraEffect !== 'none' ? ` + ${s.cameraEffect}` : ''}`
+    default:
+      return ''
   }
 }
 
@@ -37,7 +80,14 @@ interface StepTimelineProps {
   onMove: (from: number, to: number) => void
 }
 
-export function StepTimeline({ steps, selectedIndex, onSelect, onAdd, onDelete, onMove }: StepTimelineProps) {
+export function StepTimeline({
+  steps,
+  selectedIndex,
+  onSelect,
+  onAdd,
+  onDelete,
+  onMove,
+}: StepTimelineProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
 
@@ -63,17 +113,19 @@ export function StepTimeline({ steps, selectedIndex, onSelect, onAdd, onDelete, 
   return (
     <div className="h-full flex flex-col">
       <div className="px-3 py-2 border-b border-border bg-card flex items-center justify-between">
-        <span className="text-xs font-medium text-deep-purple">步骤时间线</span>
-        <button onClick={() => onAdd(selectedIndex)}
-          className="flex items-center gap-1 px-2 py-1 text-xs bg-sakura/10 text-sakura rounded-lg hover:bg-sakura/20 transition-colors">
-          <Plus className="w-3 h-3" /> 添加
+        <span className="text-xs font-medium text-deep-purple">演出时间线 ({steps.length})</span>
+        <button
+          onClick={() => onAdd(selectedIndex)}
+          className="flex items-center gap-1 px-2 py-1 text-xs bg-sakura/15 text-deep-purple rounded-lg hover:bg-sakura/25 transition-colors"
+        >
+          <Plus className="w-3 h-3" /> 插入步骤
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {steps.map((step, index) => {
           const Icon = stepIcons[step.type] ?? MessageCircle
-          const colorClass = stepColors[step.type] ?? 'bg-gray-100 text-gray-500'
+          const colorClass = stepColors[step.type] ?? 'bg-gray-100 text-gray-600'
           const isSelected = index === selectedIndex
           const isDragOver = index === dragOverIndex
 
@@ -84,27 +136,41 @@ export function StepTimeline({ steps, selectedIndex, onSelect, onAdd, onDelete, 
               onDragStart={(e) => handleDragStart(e, index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDrop={(e) => handleDrop(e, index)}
-              onDragEnd={() => { setDragIndex(null); setDragOverIndex(null) }}
+              onDragEnd={() => {
+                setDragIndex(null)
+                setDragOverIndex(null)
+              }}
               onClick={() => onSelect(index)}
               className={`flex items-center gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition-all duration-150 group ${
                 isSelected
-                  ? 'bg-sakura/20 border border-sakura/30 shadow-sm'
+                  ? 'bg-sakura/20 border border-sakura/40 shadow-sm'
                   : isDragOver
-                  ? 'bg-sakura/10 border border-dashed border-sakura/30'
-                  : 'hover:bg-muted border border-transparent'
+                    ? 'bg-sakura/10 border border-dashed border-sakura/30'
+                    : 'hover:bg-muted border border-transparent'
               }`}
             >
-              <GripVertical className="w-3.5 h-3.5 text-muted-foreground opacity-0 group-hover:opacity-50 cursor-grab shrink-0" />
+              <GripVertical className="w-3.5 h-3.5 text-muted-foreground opacity-0 group-hover:opacity-60 cursor-grab shrink-0" />
               <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${colorClass}`}>
                 <Icon className="w-3.5 h-3.5" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-[10px] font-medium text-muted-foreground uppercase">{step.type}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase">{step.type}</span>
+                  {(step.type === 'say' || step.type === 'thought') && (step as any).displayName && (
+                    <span className="text-[10px] text-deep-purple font-medium truncate">
+                      {(step as any).displayName}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-foreground truncate">{getStepPreview(step)}</p>
               </div>
               <button
-                onClick={(e) => { e.stopPropagation(); onDelete(index) }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete(index)
+                }}
                 className="p-1 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-all"
+                title="删除此步骤"
               >
                 <Trash2 className="w-3 h-3" />
               </button>

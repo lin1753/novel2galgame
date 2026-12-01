@@ -4,10 +4,10 @@ import type { TaskStatus } from '@novel2gal/core'
 
 const statusColors: Record<TaskStatus, string> = {
   queued: 'text-muted-foreground',
-  running: 'text-yellow-400',
-  succeeded: 'text-green-400',
-  failed: 'text-red-400',
-  cancelled: 'text-muted-foreground',
+  running: 'text-amber-700 font-medium',
+  succeeded: 'text-emerald-700 font-medium',
+  failed: 'text-rose-700 font-medium',
+  cancelled: 'text-slate-500',
 }
 
 export function TasksPage() {
@@ -16,22 +16,22 @@ export function TasksPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">任务日志</h2>
+      <h2 className="text-xl font-bold text-deep-purple">任务与耗时日志</h2>
       {isLoading && <p className="text-muted-foreground text-sm">加载中...</p>}
-      <div className="border border-border rounded-lg overflow-hidden">
+      <div className="border border-border rounded-xl overflow-hidden bg-card shadow-card">
         <table className="w-full text-sm">
-          <thead className="bg-secondary">
+          <thead className="bg-muted/60">
             <tr>
-              <th className="text-left px-3 py-2 font-medium">类型</th>
-              <th className="text-left px-3 py-2 font-medium">状态</th>
-              <th className="text-left px-3 py-2 font-medium">章节</th>
-              <th className="text-left px-3 py-2 font-medium">开始时间</th>
-              <th className="text-left px-3 py-2 font-medium">耗时</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">类型</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">状态</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">章节</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">开始时间</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">耗时</th>
             </tr>
           </thead>
           <tbody>
             {tasks?.map((t) => (
-              <tr key={t.taskId} className="border-t border-border">
+              <tr key={t.taskId} className="border-t border-border hover:bg-muted/30">
                 <td className="px-3 py-2">{t.type}</td>
                 <td className={`px-3 py-2 ${statusColors[t.status]}`}>{t.status}</td>
                 <td className="px-3 py-2 text-muted-foreground">{t.chapterId ?? '-'}</td>
@@ -47,7 +47,9 @@ export function TasksPage() {
             ))}
             {tasks?.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">暂无任务</td>
+                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                  暂无任务记录
+                </td>
               </tr>
             )}
           </tbody>

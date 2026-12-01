@@ -35,11 +35,23 @@ export const assetService = {
   list: (projectId: string) =>
     request<AssetListResult>(`/projects/${projectId}/assets`),
 
-  generate: (projectId: string, body: { type: string; assetId: string; expression?: string; label?: string; prompt?: string }) =>
-    request<{ success: boolean; file: string }>(`/projects/${projectId}/assets/generate`, {
+  generate: (projectId: string, body: { type: string; assetId: string; expression?: string; label?: string; prompt?: string | null }) =>
+    request<{ success: boolean; file: string; provider?: string }>(`/projects/${projectId}/assets/generate`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  upload: (projectId: string, body: { type: 'bg' | 'character'; assetId: string; expression?: string; file: File }) => {
+    const form = new FormData()
+    form.append('type', body.type)
+    form.append('assetId', body.assetId)
+    if (body.expression) form.append('expression', body.expression)
+    form.append('file', body.file)
+    return request<{ success: boolean; file: string; status: string }>(`/projects/${projectId}/assets/upload`, {
+      method: 'POST',
+      body: form,
+    })
+  },
 
   updatePrompt: (projectId: string, body: { type: string; assetId: string; expression?: string; prompt: string | null }) =>
     request<{ success: boolean }>(`/projects/${projectId}/assets/prompt`, {

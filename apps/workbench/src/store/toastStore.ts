@@ -1,0 +1,37 @@
+import { create } from 'zustand'
+
+export type ToastKind = 'success' | 'error' | 'info'
+
+export interface ToastItem {
+  id: string
+  kind: ToastKind
+  message: string
+}
+
+interface ToastState {
+  toasts: ToastItem[]
+  push: (kind: ToastKind, message: string, durationMs?: number) => void
+  dismiss: (id: string) => void
+}
+
+export const useToastStore = create<ToastState>((set) => ({
+  toasts: [],
+  push: (kind, message, durationMs = 4500) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    set((prev) => ({
+      toasts: [...prev.toasts.slice(-4), { id, kind, message }],
+    }))
+    if (durationMs > 0) {
+      setTimeout(() => {
+        set((prev) => ({ toasts: prev.toasts.filter((t) => t.id !== id) }))
+      }, durationMs)
+    }
+  },
+  dismiss: (id) => set((prev) => ({ toasts: prev.toasts.filter((t) => t.id !== id) })),
+}))
+
+export const toast = {
+  success: (msg: string) => useToastStore.getState().push('success', msg, 3000),
+  error: (msg: string) => useToastStore.getState().push('error', msg, 5500),
+  info: (msg: string) => useToastStore.getState().push('info', msg, 3500),
+}

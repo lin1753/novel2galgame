@@ -33,7 +33,10 @@ import { runStructureAgent, runConsistencyReviewAgent } from "@novel2gal/agents"
 import type { ChapterConsistencyData } from "@novel2gal/agents";
 import { createDefaultConfig, type AgentModelConfig } from "../orchestrator/index.js";
 import { PendingProposalStore } from "@novel2gal/pipeline";
-import { config, resolveModelConfig } from "../config/index.js";
+import { config, resolveModelConfig, resolveAgentModelsFromSlots } from "../config/index.js";
+import { reindexAllProjects, reindexProject } from "../services/reindex-service.js";
+import { parseBody, CreateProjectBodySchema } from "../validation/schemas.js";
+import { sendApiError } from "../validation/errors.js";
 import { FetchLLMProvider } from "@novel2gal/providers";
 import type { LLMProvider } from "@novel2gal/providers";
 import { broadcastProgress } from "./progress.js";
@@ -85,17 +88,40 @@ export function createProjectRoutes(
     };
   }
 
+  // POST /projects/reindex - Rebuild SQLite index from disk files across all projects
+  router.post("/reindex", (_req: Request, res: Response) => {
+    try {
+      const result = reindexAllProjects(db, config.dataDir);
+      res.json({ success: true, ...result });
+    } catch (err) {
+      sendApiError(res, 500, "REINDEX_FAILED", err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  // POST /projects/:id/reindex - Rebuild SQLite index for a single project
+  router.post("/:id/reindex", (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    try {
+      const result = reindexProject(db, config.dataDir, projectId);
+      res.json({ success: true, projectId, ...result });
+    } catch (err) {
+      sendApiError(res, 404, "REINDEX_FAILED", err instanceof Error ? err.message : String(err));
+    }
+  });
+
   // POST /projects - Create project
   router.post("/", (req: Request, res: Response) => {
+    const body = parseBody(CreateProjectBodySchema, req, res);
+    if (!body) return;
     const projectId = `project_${uuid().replace(/-/g, "").slice(0, 12)}`;
     const now = new Date().toISOString();
     const project: ProjectState = {
       projectId,
-      title: req.body.title ?? "Untitled",
+      title: body.title ?? "Untitled",
       sourceFileName: "",
       sourceFilePath: "",
       status: "created",
-      config: { ...createDefaultConfig(), ...req.body.config },
+      config: { ...createDefaultConfig(), ...(body.config as any) },
       totalChapters: 0,
       readyChapters: 0,
       failedChapters: 0,
@@ -464,11 +490,13 @@ export function createProjectRoutes(
     // Single-chapter run routes through PipelineTaskQueue → runChapterWithGraph
     // (checkpoints, per-run thread, watchdog, retry & SSE progress).
     const { PipelineTaskQueue } = await import("../task-queue/task-queue.js");
+    const effectiveAgentModels = agentModels ?? resolveAgentModelsFromSlots();
     const queue = new PipelineTaskQueue({
       dataDir: config.dataDir,
       project,
       provider,
       model,
+      agentModels: effectiveAgentModels,
       maxConcurrency: 1,
       sceneRepo,
       chapterRepo,
@@ -930,15 +958,14 @@ export function createProjectRoutes(
   });
 
   // POST /projects/:projectId/reset-failed - Reset failed/crashed chapters for clean rerun
-  router.post("/:projectId/reset-failed", (req: Request, res: Response) => {
-    const projectId = param(req, "projectId");
+  const handleResetFailed = (req: Request, res: Response) => {
+    const projectId = param(req, "projectId") ?? param(req, "id");
     const project = projectRepo.getById(projectId);
-    if (!project) return res.status(404).json({ error: "Project not found" });
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
 
     const result = db.prepare("UPDATE chapters SET status = 'raw', last_error = NULL, current_task_id = NULL, updated_at = ? WHERE project_id = ? AND status IN ('failed', 'crashed')")
       .run(now(), projectId);
 
-    // Update project counts
     const failed = db.prepare("SELECT COUNT(*) as count FROM chapters WHERE project_id = ? AND status = 'failed'").get(projectId) as { count: number };
     const ready = db.prepare("SELECT COUNT(*) as count FROM chapters WHERE project_id = ? AND status = 'chapter_ready'").get(projectId) as { count: number };
     projectRepo.updateChapterCounts(projectId, {
@@ -948,7 +975,10 @@ export function createProjectRoutes(
 
     console.log(`[Project] Reset ${result.changes} failed/crashed chapters to raw for ${projectId}`);
     res.json({ success: true, resetCount: result.changes });
-  });
+  };
+
+  router.post("/:projectId/reset-failed", handleResetFailed);
+  router.post("/:id/chapters/reset-failed", handleResetFailed);
 
   return router;
 }

@@ -9,7 +9,7 @@ dns.setDefaultResultOrder("ipv4first");
 import { FetchLLMProvider } from "@novel2gal/providers";
 import type { LLMProvider } from "@novel2gal/providers";
 import { createServer } from "./server/server.js";
-import { config, getActiveProfile } from "./config/index.js";
+import { config, getActiveProfile, createLLMProviderForSlot } from "./config/index.js";
 import { EmbeddingService, KnowledgeStore } from "@novel2gal/rag";
 import { extractCharacterKnowledge, extractScenePatterns } from "@novel2gal/rag";
 import { auditExternalPrompts, AGENT_PROMPT_DEFAULTS } from "@novel2gal/agents";
@@ -57,20 +57,25 @@ try {
   console.warn("[Prompt Gate] audit skipped:", (e as Error).message);
 }
 
-// Use active profile if available, fall back to env vars
+// Initialize default provider from V2 textDirector slot (fallback to active profile / env vars)
+const slotDirector = createLLMProviderForSlot("textDirector");
 const activeProfile = getActiveProfile();
-let provider: LLMProvider | null = null;
-const apiKey = activeProfile?.apiKey ?? process.env.OPENAI_API_KEY;
-if (apiKey) {
-  provider = new FetchLLMProvider({
-    apiKey,
-    baseUrl: activeProfile?.baseUrl ?? (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"),
-    defaultModel: activeProfile?.defaultModel ?? process.env.DEFAULT_MODEL ?? "",
-    name: activeProfile?.name ?? process.env.LLM_PROVIDER_NAME ?? "default",
-  });
-  console.log(`LLM provider: ${provider.name} (${activeProfile?.defaultModel ?? process.env.DEFAULT_MODEL ?? ""})`);
+let provider: LLMProvider | null = slotDirector?.provider ?? null;
+if (slotDirector) {
+  console.log(`LLM provider (textDirector slot): ${slotDirector.connection.name} (${slotDirector.model})`);
 } else {
-  console.log("WARNING: No OPENAI_API_KEY set. Chapter processing will be unavailable.");
+  const apiKey = activeProfile?.apiKey ?? process.env.OPENAI_API_KEY;
+  if (apiKey) {
+    provider = new FetchLLMProvider({
+      apiKey,
+      baseUrl: activeProfile?.baseUrl ?? (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"),
+      defaultModel: activeProfile?.defaultModel ?? process.env.DEFAULT_MODEL ?? "",
+      name: activeProfile?.name ?? process.env.LLM_PROVIDER_NAME ?? "default",
+    });
+    console.log(`LLM provider: ${provider.name} (${activeProfile?.defaultModel ?? process.env.DEFAULT_MODEL ?? ""})`);
+  } else {
+    console.log("WARNING: No OPENAI_API_KEY or textDirector connection set. Chapter processing will be unavailable.");
+  }
 }
 
 function setProvider(newProvider: LLMProvider) {

@@ -1,9 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chapterService } from '@/services/chapters'
+import { queryKeys } from '@/lib/queryKeys'
+import { toast } from '@/store/toastStore'
 
 export function useChapters(projectId: string) {
   return useQuery({
-    queryKey: ['chapters', projectId],
+    queryKey: queryKeys.chapters(projectId),
     queryFn: () => chapterService.list(projectId),
     enabled: !!projectId,
   })
@@ -14,21 +16,17 @@ export function useRunChapter(projectId: string) {
   return useMutation({
     mutationFn: (chapterId: string) => chapterService.run(projectId, chapterId),
     onSuccess: (data: any) => {
-      // Pipeline is now async — response is { chapterId, status: "started" }
-      if (data.status === 'started') {
-        // Immediately refresh to show "running" status
-        qc.invalidateQueries({ queryKey: ['chapters', projectId] })
+      qc.invalidateQueries({ queryKey: queryKeys.chapters(projectId) })
+      if (data?.status === 'started') {
+        toast.info('章节管线已启动，正在后台运行...')
         return
       }
-      qc.invalidateQueries({ queryKey: ['chapters', projectId] })
-      qc.invalidateQueries({ queryKey: ['project', projectId] })
-      qc.invalidateQueries({ queryKey: ['tasks', projectId] })
+      qc.invalidateQueries({ queryKey: queryKeys.project(projectId) })
+      qc.invalidateQueries({ queryKey: queryKeys.tasks(projectId) })
     },
     onError: (err: any) => {
-      console.error('[useRunChapter] Error:', err)
-      // Only show alert for actual errors (not the async pipeline response)
-      if (err.message !== 'started') {
-        alert(`管线启动失败: ${err.message}`)
+      if (err?.message && err.message !== 'started') {
+        toast.error(`管线启动失败: ${err.message}`)
       }
     },
   })

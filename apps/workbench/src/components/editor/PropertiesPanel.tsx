@@ -4,58 +4,119 @@ interface PropertiesPanelProps {
   step: VNStep | undefined
   stepIndex: number
   onUpdate: (updates: Partial<VNStep>) => void
+  onReplace?: (nextStep: VNStep) => void
 }
 
-export function PropertiesPanel({ step, stepIndex, onUpdate }: PropertiesPanelProps) {
+/** Construct a clean schema-valid step object when changing step type. */
+function buildDefaultStepForType(newType: VNStep['type'], prev: VNStep): VNStep {
+  const base = {
+    stepId: prev.stepId,
+    order: (prev as any).order ?? 0,
+    ...(prev.sourceUnitIds ? { sourceUnitIds: prev.sourceUnitIds } : {}),
+  }
+  const prevText = (prev as any).text ?? ''
+  const prevCharId = (prev as any).characterId ?? ''
+  const prevName = (prev as any).displayName ?? (prev as any).characterName ?? ''
+
+  switch (newType) {
+    case 'bg':
+      return { ...base, type: 'bg', backgroundId: 'default', backgroundLabel: '' }
+    case 'show':
+      return {
+        ...base,
+        type: 'show',
+        characterId: prevCharId || 'char_001',
+        expression: 'neutral',
+        position: 'center',
+        shotType: 'waist',
+        emphasis: 'normal',
+      }
+    case 'hide':
+      return { ...base, type: 'hide', characterId: prevCharId || 'char_001' }
+    case 'narration':
+      return { ...base, type: 'narration', text: prevText }
+    case 'say':
+      return { ...base, type: 'say', characterId: prevCharId || undefined, displayName: prevName || undefined, text: prevText }
+    case 'thought':
+      return { ...base, type: 'thought', characterId: prevCharId || undefined, displayName: prevName || undefined, text: prevText }
+    case 'action':
+      return { ...base, type: 'action', characterId: prevCharId || undefined, characterName: prevName || undefined, text: prevText }
+    case 'scene_description':
+      return { ...base, type: 'scene_description', text: prevText }
+    case 'pause':
+      return { ...base, type: 'pause', durationMs: 1000 }
+    case 'transition':
+      return { ...base, type: 'transition', name: 'fade', cameraEffect: 'none' }
+  }
+}
+
+export function PropertiesPanel({ step, stepIndex, onUpdate, onReplace }: PropertiesPanelProps) {
   if (!step) {
     return (
       <div className="h-full flex flex-col">
         <div className="px-3 py-2 border-b border-border bg-card">
-          <span className="text-xs font-medium text-deep-purple">属性面板</span>
+          <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.1)</span>
         </div>
         <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-          选择一个步骤
+          在左侧选择一个步骤
         </div>
       </div>
     )
   }
 
+  const s = step as any
+
+  const handleTypeChange = (nextType: VNStep['type']) => {
+    const clean = buildDefaultStepForType(nextType, step)
+    if (onReplace) {
+      onReplace(clean)
+    } else {
+      onUpdate(clean)
+    }
+  }
+
   return (
     <div className="h-full flex flex-col">
-      <div className="px-3 py-2 border-b border-border bg-card">
-        <span className="text-xs font-medium text-deep-purple">属性面板</span>
-        <span className="text-xs text-muted-foreground ml-2">#{stepIndex + 1} {step.type}</span>
+      <div className="px-3 py-2 border-b border-border bg-card flex items-center justify-between">
+        <span className="text-xs font-medium text-deep-purple">步骤属性 (IR v1.1)</span>
+        <span className="text-xs text-muted-foreground">#{stepIndex + 1} {step.type}</span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {/* Common: step type */}
-        <Field label="类型">
+        <Field label="步骤类型">
           <select
             value={step.type}
-            onChange={(e) => onUpdate({ type: e.target.value as any })}
+            onChange={(e) => handleTypeChange(e.target.value as VNStep['type'])}
             className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
           >
-            <option value="bg">背景 (bg)</option>
-            <option value="show">显示角色 (show)</option>
-            <option value="hide">隐藏角色 (hide)</option>
-            <option value="narration">旁白 (narration)</option>
-            <option value="say">对话 (say)</option>
+            <option value="bg">背景切换 (bg)</option>
+            <option value="show">显示立绘 (show)</option>
+            <option value="hide">隐藏立绘 (hide)</option>
+            <option value="say">角色对话 (say)</option>
             <option value="thought">内心独白 (thought)</option>
-            <option value="pause">暂停 (pause)</option>
-            <option value="transition">转场 (transition)</option>
+            <option value="action">动作描写 (action)</option>
+            <option value="narration">旁白叙述 (narration)</option>
+            <option value="scene_description">场景氛围 (scene_description)</option>
+            <option value="pause">停顿等待 (pause)</option>
+            <option value="transition">转场与运镜 (transition)</option>
           </select>
         </Field>
 
-        {/* Type-specific fields */}
         {step.type === 'bg' && (
           <>
             <Field label="背景 ID">
-              <input value={(step as any).backgroundId ?? ''} onChange={(e) => onUpdate({ backgroundId: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+              <input
+                value={s.backgroundId ?? ''}
+                onChange={(e) => onUpdate({ backgroundId: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
-            <Field label="背景名称">
-              <input value={(step as any).backgroundLabel ?? ''} onChange={(e) => onUpdate({ backgroundLabel: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+            <Field label="背景中文名">
+              <input
+                value={s.backgroundLabel ?? ''}
+                onChange={(e) => onUpdate({ backgroundLabel: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
           </>
         )}
@@ -63,78 +124,186 @@ export function PropertiesPanel({ step, stepIndex, onUpdate }: PropertiesPanelPr
         {step.type === 'show' && (
           <>
             <Field label="角色 ID">
-              <input value={(step as any).characterId ?? ''} onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+              <input
+                value={s.characterId ?? ''}
+                onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
-            <Field label="表情">
-              <input value={(step as any).expression ?? ''} onChange={(e) => onUpdate({ expression: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+            <Field label="表情差分 (expression)">
+              <input
+                value={s.expression ?? 'neutral'}
+                onChange={(e) => onUpdate({ expression: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                placeholder="neutral / happy / sad / angry / shy / surprised"
+              />
             </Field>
-            <Field label="位置">
-              <select value={(step as any).position ?? 'center'} onChange={(e) => onUpdate({ position: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none">
-                <option value="left">左</option>
-                <option value="center">中</option>
-                <option value="right">右</option>
-              </select>
-            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="站位 (position)">
+                <select
+                  value={s.position ?? 'center'}
+                  onChange={(e) => onUpdate({ position: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="left_far">极左 (15%)</option>
+                  <option value="left">左侧 (30%)</option>
+                  <option value="center">居中 (50%)</option>
+                  <option value="right">右侧 (70%)</option>
+                  <option value="right_far">极右 (85%)</option>
+                </select>
+              </Field>
+              <Field label="景别 (shotType)">
+                <select
+                  value={s.shotType ?? 'waist'}
+                  onChange={(e) => onUpdate({ shotType: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="full_body">全身 (full_body)</option>
+                  <option value="thigh">七分身 (thigh)</option>
+                  <option value="waist">半身 (waist)</option>
+                  <option value="bust">胸像 (bust)</option>
+                  <option value="closeup">面部特写 (closeup)</option>
+                </select>
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="入场动画">
+                <select
+                  value={s.enterEffect ?? 'none'}
+                  onChange={(e) => onUpdate({ enterEffect: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="none">默认</option>
+                  <option value="fade_in">渐显 (fade_in)</option>
+                  <option value="slide_in_left">左滑入</option>
+                  <option value="slide_in_right">右滑入</option>
+                  <option value="bounce">弹跳 (bounce)</option>
+                </select>
+              </Field>
+              <Field label="舞台聚焦">
+                <select
+                  value={s.emphasis ?? 'normal'}
+                  onChange={(e) => onUpdate({ emphasis: e.target.value } as any)}
+                  className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+                >
+                  <option value="normal">常规</option>
+                  <option value="focus">高亮聚焦</option>
+                  <option value="dim">倾听变暗</option>
+                </select>
+              </Field>
+            </div>
           </>
         )}
 
         {step.type === 'hide' && (
-          <Field label="角色 ID">
-            <input value={(step as any).characterId ?? ''} onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
-              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+          <Field label="隐藏角色 ID">
+            <input
+              value={s.characterId ?? ''}
+              onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
+              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+            />
           </Field>
         )}
 
         {(step.type === 'say' || step.type === 'thought') && (
-          <>
+          <div className="grid grid-cols-2 gap-2">
             <Field label="角色 ID">
-              <input value={(step as any).characterId ?? ''} onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+              <input
+                value={s.characterId ?? ''}
+                onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
+                className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
-            <Field label="显示名">
-              <input value={(step as any).displayName ?? ''} onChange={(e) => onUpdate({ displayName: e.target.value } as any)}
-                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+            <Field label="显示名称">
+              <input
+                value={s.displayName ?? ''}
+                onChange={(e) => onUpdate({ displayName: e.target.value } as any)}
+                className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
             </Field>
-          </>
+          </div>
         )}
 
-        {(step.type === 'say' || step.type === 'thought' || step.type === 'narration') && (
-          <Field label="文本">
+        {step.type === 'action' && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="动作角色 ID">
+              <input
+                value={s.characterId ?? ''}
+                onChange={(e) => onUpdate({ characterId: e.target.value } as any)}
+                className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
+            </Field>
+            <Field label="角色中文名">
+              <input
+                value={s.characterName ?? ''}
+                onChange={(e) => onUpdate({ characterName: e.target.value } as any)}
+                className="w-full px-2 py-1.5 text-xs border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              />
+            </Field>
+          </div>
+        )}
+
+        {(step.type === 'say' ||
+          step.type === 'thought' ||
+          step.type === 'narration' ||
+          step.type === 'action' ||
+          step.type === 'scene_description') && (
+          <Field label="文本内容">
             <textarea
-              value={(step as any).text ?? ''}
+              value={s.text ?? ''}
               onChange={(e) => onUpdate({ text: e.target.value } as any)}
-              rows={4}
-              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none resize-none"
+              rows={5}
+              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none resize-y"
             />
           </Field>
         )}
 
         {step.type === 'pause' && (
-          <Field label="时长 (ms)">
-            <input type="number" value={(step as any).durationMs ?? 1000}
+          <Field label="停顿时长 (ms)">
+            <input
+              type="number"
+              min={100}
+              step={100}
+              value={s.durationMs ?? 1000}
               onChange={(e) => onUpdate({ durationMs: Number(e.target.value) } as any)}
-              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none" />
+              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+            />
           </Field>
         )}
 
         {step.type === 'transition' && (
-          <Field label="转场效果">
-            <select value={(step as any).name ?? 'fade'} onChange={(e) => onUpdate({ name: e.target.value } as any)}
-              className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none">
-              <option value="fade">淡入淡出 (fade)</option>
-              <option value="cut">切换 (cut)</option>
-              <option value="dissolve">溶解 (dissolve)</option>
-            </select>
-          </Field>
+          <>
+            <Field label="转场名称 (name)">
+              <select
+                value={s.name ?? 'fade'}
+                onChange={(e) => onUpdate({ name: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              >
+                <option value="fade">淡入淡出 (fade)</option>
+                <option value="cut">硬切 (cut)</option>
+                <option value="dissolve">溶解 (dissolve)</option>
+              </select>
+            </Field>
+            <Field label="镜头动效 (cameraEffect)">
+              <select
+                value={s.cameraEffect ?? 'none'}
+                onChange={(e) => onUpdate({ cameraEffect: e.target.value } as any)}
+                className="w-full px-2.5 py-1.5 text-sm border border-border rounded-lg bg-input focus:ring-2 focus:ring-ring focus:outline-none"
+              >
+                <option value="none">无动效 (none)</option>
+                <option value="shake_light">轻度晃动 (shake_light)</option>
+                <option value="shake_heavy">重度震屏 (shake_heavy)</option>
+                <option value="zoom_in_slow">慢速推镜 (zoom_in_slow)</option>
+                <option value="zoom_punch">冲击特写 (zoom_punch)</option>
+                <option value="flash_white">闪白转折 (flash_white)</option>
+              </select>
+            </Field>
+          </>
         )}
 
-        {/* Read-only: stepId and order */}
         <div className="pt-2 border-t border-border space-y-1">
-          <p className="text-[10px] text-muted-foreground">ID: {step.stepId}</p>
-          <p className="text-[10px] text-muted-foreground">顺序: {(step as any).order}</p>
+          <p className="text-[10px] text-muted-foreground font-mono">ID: {step.stepId}</p>
+          <p className="text-[10px] text-muted-foreground">Order: {s.order ?? stepIndex}</p>
         </div>
       </div>
     </div>

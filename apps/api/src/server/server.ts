@@ -46,11 +46,12 @@ export function createServer(
     if (req.method !== "POST") return null;
     const p = req.path;
     if (p.startsWith("/images/") || p.startsWith("/videos/")) return 15 * 60_000;
-    if (p === "/config/test-image" || p === "/config/test-video") return 15 * 60_000;
+    if (p === "/config/test-image" || p === "/config/test-video" || p === "/config/preflight") return 15 * 60_000;
     if (p.startsWith("/projects/") && (
       p.endsWith("/export/renpy") || p.endsWith("/export/generate-assets") ||
-      p.endsWith("/assets/generate") || p.endsWith("/visual-prompt/run") ||
-      p.endsWith("/visual-prompt") || p.endsWith("/consistency/run")
+      p.endsWith("/assets/generate") || p.endsWith("/assets/upload") ||
+      p.endsWith("/visual-prompt/run") || p.endsWith("/visual-prompt") ||
+      p.endsWith("/consistency/run")
     )) return 15 * 60_000;
     return null;
   };

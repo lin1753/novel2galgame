@@ -3,5 +3,6 @@ export { readManifest, writeManifest, createEmptyManifest, setAssetEntry, setCha
 export { extractAssets, defaultAssetPath } from "./extractor.js";
 export { DefaultResolver } from "./resolver.js";
 export { isAssetCached, getMissingAssets, markAssetGenerated } from "./cache.js";
-export { OpenAIImageProducer } from "./openai-image-producer.js";
-export type { OpenAIImageProducerConfig } from "./openai-image-producer.js";
+export { ProviderImageProducer, genderTokenForEntry, saveBufferAsPng } from "./provider-image-producer.js";
+export type { ProviderImageProducerConfig } from "./provider-image-producer.js";
+export { removeWhiteBackground, hasTransparency } from "./alpha-processor.js";

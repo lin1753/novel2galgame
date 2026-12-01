@@ -4,10 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import type { createDatabase } from "@novel2gal/storage";
 import { SceneRepository, ProjectRepository, readSceneJson, readChapterJson, writeVisualPromptResult } from "@novel2gal/storage";
-import type { VNScript, FidelityReport, NarrativeParsingResult, AttributionResult, SegmentationResult, VisualPromptResult, Scene } from "@novel2gal/core";
+import { validateIR } from "@novel2gal/ir";
+import type { VNScript, FidelityReport, NarrativeParsingResult, AttributionResult, SegmentationResult, VisualPromptResult } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import { runVisualPromptAgent, resolveProjectStyle } from "@novel2gal/agents";
 import { config, resolveModelConfig } from "../config/index.js";
+import { sendApiError } from "../validation/errors.js";
 
 function param(req: Request, key: string): string {
   const val = req.params[key];
@@ -28,55 +30,74 @@ export function createSceneRoutes(db: ReturnType<typeof createDatabase>, getProv
   // GET /projects/:id/scenes/:sceneId - Scene detail
   router.get("/projects/:id/scenes/:sceneId", (req: Request, res: Response) => {
     const scene = sceneRepo.getById(param(req, "sceneId"));
-    if (!scene) return res.status(404).json({ error: "Scene not found" });
+    if (!scene) return sendApiError(res, 404, "SCENE_NOT_FOUND", "Scene not found");
     res.json(scene);
   });
 
   // GET /projects/:id/scenes/:sceneId/script - VN Script
   router.get("/projects/:id/scenes/:sceneId/script", (req: Request, res: Response) => {
     const scene = sceneRepo.getById(param(req, "sceneId"));
-    if (!scene) return res.status(404).json({ error: "Scene not found" });
+    if (!scene) return sendApiError(res, 404, "SCENE_NOT_FOUND", "Scene not found");
     try {
       const script = readSceneJson<VNScript>(
         config.dataDir, param(req, "id"), param(req, "sceneId"), "vn_script.json"
       );
       res.json(script);
     } catch {
-      res.status(404).json({ error: "Script not found" });
+      sendApiError(res, 404, "SCRIPT_NOT_FOUND", "Script not found");
     }
   });
 
-  // PUT /projects/:id/scenes/:sceneId/script - Update VN Script
+  // PUT /projects/:id/scenes/:sceneId/script - Update VN Script (enforces IR v1.1 Zod validation)
   router.put("/projects/:id/scenes/:sceneId/script", (req: Request, res: Response) => {
-    const scene = sceneRepo.getById(param(req, "sceneId"));
-    if (!scene) return res.status(404).json({ error: "Scene not found" });
+    const projectId = param(req, "id");
+    const sceneId = param(req, "sceneId");
+    const scene = sceneRepo.getById(sceneId);
+    if (!scene) return sendApiError(res, 404, "SCENE_NOT_FOUND", "Scene not found");
 
-    const script = req.body;
-    if (!script || !script.steps || !Array.isArray(script.steps)) {
-      return res.status(400).json({ error: "Invalid script: missing steps array" });
+    const rawBody = req.body;
+    if (!rawBody || typeof rawBody !== "object") {
+      return sendApiError(res, 400, "INVALID_VN_SCRIPT_IR", "Invalid script payload");
+    }
+
+    const candidate = {
+      ...rawBody,
+      sceneId,
+      chapterId: rawBody.chapterId ?? scene.chapterId,
+      mappingMode: rawBody.mappingMode ?? "standard",
+    };
+
+    const validation = validateIR(candidate);
+    if (!validation.valid) {
+      return sendApiError(
+        res,
+        400,
+        "INVALID_VN_SCRIPT_IR",
+        `VN 脚本 IR 校验失败: ${validation.errors[0]?.path ?? ""} ${validation.errors[0]?.message ?? ""}`.trim(),
+        validation.errors,
+      );
     }
 
     try {
-      const sceneDir = path.join(
-        config.dataDir, "projects", param(req, "id"), "scenes", param(req, "sceneId")
-      );
+      const sceneDir = path.join(config.dataDir, "projects", projectId, "scenes", sceneId);
       fs.mkdirSync(sceneDir, { recursive: true });
 
-      // Backup original if exists
       const scriptPath = path.join(sceneDir, "vn_script.json");
       if (fs.existsSync(scriptPath)) {
         const backupPath = path.join(sceneDir, "vn_script.backup.json");
         fs.copyFileSync(scriptPath, backupPath);
       }
 
-      // Write updated script
-      script.sceneId = param(req, "sceneId");
-      script.chapterId = script.chapterId ?? scene.chapterId;
-      fs.writeFileSync(scriptPath, JSON.stringify(script, null, 2), "utf-8");
+      fs.writeFileSync(scriptPath, JSON.stringify(candidate, null, 2), "utf-8");
 
-      res.json({ success: true, sceneId: param(req, "sceneId"), stepCount: script.steps.length });
+      res.json({
+        success: true,
+        sceneId,
+        stepCount: candidate.steps.length,
+        warnings: validation.warnings,
+      });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      sendApiError(res, 500, "INTERNAL_ERROR", err instanceof Error ? err.message : String(err));
     }
   });
 
@@ -86,77 +107,81 @@ export function createSceneRoutes(db: ReturnType<typeof createDatabase>, getProv
       const report = readSceneJson<FidelityReport>(
         config.dataDir, param(req, "id"), param(req, "sceneId"), "fidelity_report.json"
       );
+      if (!report) return sendApiError(res, 404, "FIDELITY_NOT_FOUND", "Fidelity report not found");
       res.json(report);
     } catch {
-      res.status(404).json({ error: "Fidelity report not found" });
+      sendApiError(res, 404, "FIDELITY_NOT_FOUND", "Fidelity report not found");
     }
   });
 
-  // GET /projects/:id/chapters/:chapterId/narrative - Narrative parsing result
+  // GET /projects/:id/chapters/:chapterId/narrative
   router.get("/projects/:id/chapters/:chapterId/narrative", (req: Request, res: Response) => {
     try {
       const result = readChapterJson<NarrativeParsingResult>(
         config.dataDir, param(req, "id"), param(req, "chapterId"), "narrative_units.json"
       );
+      if (!result) return sendApiError(res, 404, "NARRATIVE_NOT_FOUND", "Narrative result not found");
       res.json(result);
     } catch {
-      res.status(404).json({ error: "Narrative result not found" });
+      sendApiError(res, 404, "NARRATIVE_NOT_FOUND", "Narrative result not found");
     }
   });
 
-  // GET /projects/:id/chapters/:chapterId/attribution - Attribution result
+  // GET /projects/:id/chapters/:chapterId/attribution
   router.get("/projects/:id/chapters/:chapterId/attribution", (req: Request, res: Response) => {
     try {
       const result = readChapterJson<AttributionResult>(
         config.dataDir, param(req, "id"), param(req, "chapterId"), "attributed_units.json"
       );
+      if (!result) return sendApiError(res, 404, "ATTRIBUTION_NOT_FOUND", "Attribution result not found");
       res.json(result);
     } catch {
-      res.status(404).json({ error: "Attribution result not found" });
+      sendApiError(res, 404, "ATTRIBUTION_NOT_FOUND", "Attribution result not found");
     }
   });
 
-  // GET /projects/:id/chapters/:chapterId/segmentation - Segmentation result
+  // GET /projects/:id/chapters/:chapterId/segmentation
   router.get("/projects/:id/chapters/:chapterId/segmentation", (req: Request, res: Response) => {
     try {
       const result = readChapterJson<SegmentationResult>(
         config.dataDir, param(req, "id"), param(req, "chapterId"), "segmentation.json"
       );
+      if (!result) return sendApiError(res, 404, "SEGMENTATION_NOT_FOUND", "Segmentation result not found");
       res.json(result);
     } catch {
-      res.status(404).json({ error: "Segmentation result not found" });
+      sendApiError(res, 404, "SEGMENTATION_NOT_FOUND", "Segmentation result not found");
     }
   });
 
-  // GET /projects/:id/scenes/:sceneId/visual-prompt - Visual Prompt result
+  // GET /projects/:id/scenes/:sceneId/visual-prompt
   router.get("/projects/:id/scenes/:sceneId/visual-prompt", (req: Request, res: Response) => {
     try {
       const result = readSceneJson<VisualPromptResult>(
         config.dataDir, param(req, "id"), param(req, "sceneId"), "visual_prompt.json"
       );
+      if (!result) return sendApiError(res, 404, "VISUAL_PROMPT_NOT_FOUND", "Visual prompt not found");
       res.json(result);
     } catch {
-      res.status(404).json({ error: "Visual prompt not found" });
+      sendApiError(res, 404, "VISUAL_PROMPT_NOT_FOUND", "Visual prompt not found");
     }
   });
 
-  // POST /projects/:id/scenes/:sceneId/visual-prompt/run or /visual-prompt - Run Visual Prompt Agent
+  // POST /projects/:id/scenes/:sceneId/visual-prompt/run
   const handleRunVisualPrompt = async (req: Request, res: Response) => {
     const provider = getProvider();
     if (!provider) {
-      return res.status(503).json({ error: "LLM provider not configured" });
+      return sendApiError(res, 503, "LLM_PROVIDER_NOT_CONFIGURED", "LLM provider not configured");
     }
     const projectId = param(req, "id");
     const sceneId = param(req, "sceneId");
     const scene = sceneRepo.getById(sceneId);
-    if (!scene) return res.status(404).json({ error: "Scene not found" });
+    if (!scene) return sendApiError(res, 404, "SCENE_NOT_FOUND", "Scene not found");
 
     try {
-      // Load attribution and segmentation results
       const attrResult = readChapterJson<AttributionResult>(
         config.dataDir, projectId, scene.chapterId, "attributed_units.json"
       );
-      if (!attrResult) return res.status(400).json({ error: "Attribution result not found for this chapter" });
+      if (!attrResult) return sendApiError(res, 400, "MISSING_ATTRIBUTION", "Attribution result not found for this chapter");
 
       const segResult = readChapterJson<SegmentationResult>(
         config.dataDir, projectId, scene.chapterId, "segmentation.json"
@@ -164,18 +189,12 @@ export function createSceneRoutes(db: ReturnType<typeof createDatabase>, getProv
       const sceneObj = segResult?.scenes?.find((s) => s.sceneId === sceneId);
       const unitIds = sceneObj?.unitIds ?? [];
       const sceneUnits = attrResult.units.filter((u) => unitIds.includes(u.unitId));
-      if (sceneUnits.length === 0) return res.status(400).json({ error: "No units found for this scene" });
+      if (sceneUnits.length === 0) return sendApiError(res, 400, "EMPTY_SCENE_UNITS", "No units found for this scene");
 
-      // M3: explicit request > project config template > genre-mapped style.
-      // Same precedence as the chapter pipeline via the shared
-      // resolveProjectStyle helper (explicit template > persisted genreHint
-      // > detectGenreHint on PROJECT title + this chapter's text sample).
-      // Chapter titles never participate. Read-only here: fresh detections
-      // are NOT persisted by single-scene reruns — the next full chapter
-      // run persists them (detect once per project).
       const project = projectRepo.getById(projectId);
-      const styleTemplate = req.body.styleTemplate
-        ?? resolveProjectStyle(project, sceneUnits.map((u) => u.originalText ?? "").join("\n").slice(0, 2000)).styleTemplate;
+      const styleTemplate =
+        req.body.styleTemplate ??
+        resolveProjectStyle(project, sceneUnits.map((u) => u.originalText ?? "").join("\n").slice(0, 2000)).styleTemplate;
       const resolvedTextModel = resolveModelConfig("text").model;
       const model = req.body.model ?? project?.config?.defaultTextModel ?? resolvedTextModel;
 
@@ -183,39 +202,46 @@ export function createSceneRoutes(db: ReturnType<typeof createDatabase>, getProv
         {
           sceneId,
           chapterId: scene.chapterId,
-          scene: sceneObj ?? { sceneId, chapterId: scene.chapterId, indexInChapter: 0, unitIds, startUnitId: unitIds[0] ?? "", endUnitId: unitIds[unitIds.length - 1] ?? "" },
+          scene: sceneObj ?? {
+            sceneId,
+            chapterId: scene.chapterId,
+            indexInChapter: 0,
+            unitIds,
+            startUnitId: unitIds[0] ?? "",
+            endUnitId: unitIds[unitIds.length - 1] ?? "",
+          },
           units: sceneUnits,
           characters: attrResult.characters,
           styleTemplate,
         },
         provider,
-        model
+        model,
       );
 
       if (!result.success || !result.data) {
-        return res.status(500).json({ error: result.errorMessage });
+        return sendApiError(res, 500, "VISUAL_PROMPT_FAILED", result.errorMessage ?? "Visual prompt failed");
       }
 
       writeVisualPromptResult(config.dataDir, projectId, sceneId, result.data);
       res.json(result.data);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      sendApiError(res, 500, "INTERNAL_ERROR", err instanceof Error ? err.message : String(err));
     }
   };
 
   router.post("/projects/:id/scenes/:sceneId/visual-prompt/run", handleRunVisualPrompt);
   router.post("/projects/:id/scenes/:sceneId/visual-prompt", handleRunVisualPrompt);
 
-  // PATCH /projects/:id/scenes/:sceneId/visual-prompt - Update Visual Prompt result
+  // PATCH /projects/:id/scenes/:sceneId/visual-prompt
   router.patch("/projects/:id/scenes/:sceneId/visual-prompt", (req: Request, res: Response) => {
     const projectId = param(req, "id");
     const sceneId = param(req, "sceneId");
 
     try {
       const existing = readSceneJson<VisualPromptResult>(config.dataDir, projectId, sceneId, "visual_prompt.json");
-      if (!existing) return res.status(404).json({ error: "Visual prompt result not found" });
+      if (!existing) return sendApiError(res, 404, "VISUAL_PROMPT_NOT_FOUND", "Visual prompt result not found");
 
-      const { characterId, finalPrompt, backgroundFinalPrompt } = req.body;
+      const { characterId, finalPrompt, backgroundFinalPrompt } = req.body ?? {};
 
       if (characterId && finalPrompt !== undefined) {
         const cp = existing.characterPrompts.find((c) => c.characterId === characterId);
@@ -236,7 +262,7 @@ export function createSceneRoutes(db: ReturnType<typeof createDatabase>, getProv
       writeVisualPromptResult(config.dataDir, projectId, sceneId, existing);
       res.json(existing);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      sendApiError(res, 500, "INTERNAL_ERROR", err instanceof Error ? err.message : String(err));
     }
   });
 

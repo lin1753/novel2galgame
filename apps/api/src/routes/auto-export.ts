@@ -5,9 +5,20 @@ import path from "node:path";
 import { v4 as uuid } from "uuid";
 import { runStructureAgent } from "@novel2gal/agents";
 import { RenPyBuilder } from "@novel2gal/export";
-import { readManifest, writeManifest, OpenAIImageProducer, markAssetGenerated } from "@novel2gal/asset";
+import {
+  generateMissingProjectAssets,
+  syncProjectAssetsToExport,
+  syncProjectAssetsToAllExports,
+} from "../services/asset-generation-service.js";
 import { broadcastProgress } from "./progress.js";
-import { config } from "../config/index.js";
+import {
+  config,
+  resolveModelConfig,
+  createLLMProviderForSlot,
+  resolveAgentModelsFromSlots,
+} from "../config/index.js";
+import { parseBody, AutoExportBodySchema } from "../validation/schemas.js";
+import { sendApiError } from "../validation/errors.js";
 import {
   createDatabase,
   ProjectRepository,
@@ -21,8 +32,6 @@ import type { LLMProvider } from "@novel2gal/providers";
 import { PipelineTaskQueue } from "../task-queue/index.js";
 import type { QueueChapter } from "../task-queue/index.js";
 import { readRunManifest, sumManifests } from "@novel2gal/pipeline";
-
-import { getActiveProfile, resolveModelConfig } from "../config/index.js";
 
 // Active tasks: taskId -> queue, plus taskId -> projectId so cancellation
 // can be scoped to one project instead of killing every project's queues
@@ -48,21 +57,20 @@ export function createAutoExportRoutes(
   router.post("/projects/:id/auto-export", async (req: Request, res: Response) => {
     const projectId = param(req, "id");
     const project = projectRepo.getById(projectId);
-    if (!project) return res.status(404).json({ error: "Project not found" });
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
 
-    const activeProfile = getActiveProfile();
-    const resolvedTextModel = resolveModelConfig("text").model;
-    const model = req.body.model ?? project.config?.defaultTextModel ?? resolvedTextModel;
-    const maxChapters = req.body.maxChapters ?? Infinity;
-    const generateAssetsFlag = req.body.generateAssets ?? false;
-    // W1: failure policy — "continue" (default) keeps processing later
-    // chapters after one terminally fails; "stop" skips them (never started,
-    // DB status untouched — rerun without reset).
-    const onChapterFailure: "continue" | "stop" =
-      req.body.onChapterFailure === "stop" ? "stop" : "continue";
+    const parsed = parseBody(AutoExportBodySchema, req, res);
+    if (!parsed) return;
 
-    const provider = getProvider();
-    if (!provider) return res.status(503).json({ error: "No LLM provider configured" });
+    const slotDirector = createLLMProviderForSlot("textDirector");
+    const resolvedTextModel = slotDirector?.model ?? resolveModelConfig("text").model;
+    const model = parsed.model ?? project.config?.defaultTextModel ?? resolvedTextModel;
+    const maxChapters = parsed.maxChapters ?? Infinity;
+    const generateAssetsFlag = parsed.generateAssets ?? false;
+    const onChapterFailure: "continue" | "stop" = parsed.onChapterFailure ?? "continue";
+
+    const provider = slotDirector?.provider ?? getProvider();
+    if (!provider) return sendApiError(res, 503, "LLM_PROVIDER_NOT_CONFIGURED", "No LLM provider configured");
 
     const taskId = uuid().slice(0, 8);
     const emit = (stage: string, status: string, message?: string, data?: unknown) => {
@@ -175,11 +183,13 @@ async function processAutoExport(
     // Step 3: Process chapters sequentially via TaskQueue
     emit("pipeline", "started", `Processing ${queueChapters.length} chapters in sequential order`);
 
+    const agentModels = resolveAgentModelsFromSlots();
     const queue = new PipelineTaskQueue({
       dataDir: config.dataDir,
       project,
       provider,
       model,
+      agentModels,
       maxConcurrency: 1, // Default strict sequential execution (Ch1 -> Ch2 -> Ch3)
       sceneRepo,
       chapterRepo,
@@ -404,64 +414,32 @@ async function exportToRenPy(projectId: string, title: string) {
   const exportDir = path.join(projectDir, "export", safeName);
 
   const builder = new RenPyBuilder();
-  return builder.build({
+  const buildResult = await builder.build({
     projectId,
     title,
     scripts,
     characters: Array.from(characterMap.values()),
     outputDir: exportDir,
   });
+  syncProjectAssetsToExport(projectDir, exportDir);
+  return buildResult;
 }
 
 async function generateProjectAssets(projectId: string) {
   const projectDir = path.join(config.dataDir, "projects", projectId);
-  const exportDir = path.join(projectDir, "export");
-
-  let manifest = null;
-  let manifestDir = exportDir;
-  if (fs.existsSync(exportDir)) {
-    for (const exp of fs.readdirSync(exportDir)) {
-      if (!fs.statSync(path.join(exportDir, exp)).isDirectory()) continue;
-      manifest = readManifest(path.join(exportDir, exp));
-      if (manifest) { manifestDir = path.join(exportDir, exp); break; }
-    }
+  try {
+    const batch = await generateMissingProjectAssets(projectDir);
+    syncProjectAssetsToAllExports(projectDir);
+    return {
+      success: batch.errors.length === 0,
+      generated: batch.generated,
+      errors: batch.errors,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      generated: [],
+      errors: [err instanceof Error ? err.message : String(err)],
+    };
   }
-  if (!manifest) return { success: false, generated: [], errors: ["No manifest found"] };
-
-  const profile = getActiveProfile();
-  const apiKey = process.env.OPENAI_API_KEY || profile?.apiKey || "sk-dummy";
-  const baseUrl = process.env.OPENAI_BASE_URL || profile?.baseUrl;
-  const imageCfg = resolveModelConfig("image");
-  const model = imageCfg.model || profile?.imageModel || "agnes-image-2.1-flash";
-
-  const producer = new OpenAIImageProducer({ apiKey, baseUrl, model });
-  const generated: string[] = [];
-  const errors: string[] = [];
-
-  for (const [id, entry] of Object.entries(manifest.assets.background)) {
-    if (entry.status === "generated" || entry.status === "manual") continue;
-    try {
-      await producer.generate(entry, manifestDir);
-      markAssetGenerated(manifest, "background", id, undefined, entry.file, "agnes-image");
-      generated.push(entry.file);
-    } catch (err) {
-      errors.push(`bg:${id}: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-
-  for (const [charId, charAsset] of Object.entries(manifest.assets.character)) {
-    for (const [expr, entry] of Object.entries(charAsset.expressions)) {
-      if (entry.status === "generated" || entry.status === "manual") continue;
-      try {
-        await producer.generate(entry, manifestDir);
-        markAssetGenerated(manifest, "character", charId, expr, entry.file, "agnes-image");
-        generated.push(entry.file);
-      } catch (err) {
-        errors.push(`char:${charId}:${expr}: ${err instanceof Error ? err.message : err}`);
-      }
-    }
-  }
-
-  writeManifest(manifestDir, manifest);
-  return { success: errors.length === 0, generated, errors };
 }

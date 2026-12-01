@@ -26,20 +26,20 @@ export function VisualPromptPage() {
   const [styleTemplate, setStyleTemplate] = useState('school-romance-anime')
 
   const { data: scenes } = useQuery({
-    queryKey: ['scenes', selectedChapterId],
+    queryKey: ['scenes', projectId, selectedChapterId],
     queryFn: () => sceneService.listByChapter(projectId!, selectedChapterId!),
     enabled: !!projectId && !!selectedChapterId,
   })
 
   const { data: vpResult, isLoading: vpLoading } = useQuery({
-    queryKey: ['visual-prompt', selectedSceneId],
+    queryKey: ['visual-prompt', projectId, selectedSceneId],
     queryFn: () => sceneService.getVisualPrompt(projectId!, selectedSceneId!),
     enabled: !!projectId && !!selectedSceneId,
   })
 
   const runVPMutation = useMutation({
     mutationFn: () => sceneService.runVisualPrompt(projectId!, selectedSceneId!, { styleTemplate }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['visual-prompt', selectedSceneId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['visual-prompt', projectId, selectedSceneId] }),
   })
 
   return (
@@ -136,7 +136,7 @@ export function VisualPromptPage() {
                       pack={cp}
                       projectId={projectId!}
                       sceneId={selectedSceneId!}
-                      onSaved={() => qc.invalidateQueries({ queryKey: ['visual-prompt', selectedSceneId] })}
+                      onSaved={() => qc.invalidateQueries({ queryKey: ['visual-prompt', projectId, selectedSceneId] })}
                     />
                   ))}
                 </div>
@@ -149,7 +149,7 @@ export function VisualPromptPage() {
                 backgroundPrompt={vpResult.backgroundPrompt}
                 projectId={projectId!}
                 sceneId={selectedSceneId!}
-                onSaved={() => qc.invalidateQueries({ queryKey: ['visual-prompt', selectedSceneId] })}
+                onSaved={() => qc.invalidateQueries({ queryKey: ['visual-prompt', projectId, selectedSceneId] })}
               />
             )}
           </div>

@@ -1,0 +1,16 @@
+export const queryKeys = {
+  projects: ['projects'] as const,
+  project: (projectId?: string) => ['project', projectId] as const,
+  chapters: (projectId?: string) => ['chapters', projectId] as const,
+  chapterTasks: (projectId?: string, chapterId?: string | null) => ['chapter-tasks', projectId, chapterId] as const,
+  scenes: (projectId?: string, chapterId?: string | null) => ['scenes', projectId, chapterId] as const,
+  script: (projectId?: string, sceneId?: string | null) => ['script', projectId, sceneId] as const,
+  fidelity: (projectId?: string, sceneId?: string | null) => ['fidelity', projectId, sceneId] as const,
+  narrative: (projectId?: string, chapterId?: string | null) => ['narrative', projectId, chapterId] as const,
+  attribution: (projectId?: string, chapterId?: string | null) => ['attribution', projectId, chapterId] as const,
+  visualPrompt: (projectId?: string, sceneId?: string | null) => ['visual-prompt', projectId, sceneId] as const,
+  assets: (projectId?: string) => ['assets', projectId] as const,
+  ragCharacters: (projectId?: string) => ['rag-characters', projectId] as const,
+  tasks: (projectId?: string) => ['tasks', projectId] as const,
+  configV2: ['config-v2'] as const,
+}
