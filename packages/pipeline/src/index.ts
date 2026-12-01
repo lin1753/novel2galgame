@@ -25,4 +25,11 @@ export { Semaphore } from "./runner/semaphore.js";
 export * from "./stages/chapter-stages.js";
 export * from "./stages/types.js";
 export * from "./stages/run-manifest.js";
+export {
+  compileStageScript,
+  toCanonical8Expression,
+  inferBgmTrack,
+  type StageCompileOptions,
+  type StageCompileResult,
+} from "./compiler/stage-compiler.js";
 export { replayScript, collectArtifacts, normalizeForDiff, diffSnapshots } from "./stages/replay.js";

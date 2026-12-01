@@ -9,6 +9,9 @@ export const vnStepTypeSchema = z.enum([
   "thought",
   "pause",
   "transition",
+  "action",
+  "scene_description",
+  "bgm",
 ]);
 
 const baseVNStepSchema = z.object({
@@ -23,6 +26,8 @@ export const bgStepSchema = baseVNStepSchema.extend({
   type: z.literal("bg"),
   backgroundId: z.string(),
   backgroundLabel: z.string().optional(),
+  timeOfDay: z.enum(["day", "sunset", "night"]).optional(),
+  atmosphere: z.enum(["normal", "flashback", "rain", "sunset_glow"]).optional(),
 });
 
 export const showStepSchema = baseVNStepSchema.extend({
@@ -32,7 +37,8 @@ export const showStepSchema = baseVNStepSchema.extend({
   position: z.enum(["left_far", "left", "center", "right", "right_far"]).optional(),
   shotType: z.enum(["full_body", "thigh", "waist", "bust", "closeup"]).optional(),
   scale: z.number().positive().optional(),
-  emphasis: z.enum(["normal", "dim"]).optional(),
+  enterEffect: z.enum(["none", "fade_in", "slide_in_left", "slide_in_right", "bounce"]).optional(),
+  emphasis: z.enum(["normal", "focus", "dim"]).optional(),
 });
 
 export const hideStepSchema = baseVNStepSchema.extend({
@@ -59,6 +65,19 @@ export const thoughtStepSchema = baseVNStepSchema.extend({
   text: z.string(),
 });
 
+export const actionStepSchema = baseVNStepSchema.extend({
+  type: z.literal("action"),
+  characterId: z.string().optional(),
+  characterName: z.string().optional(),
+  text: z.string(),
+});
+
+export const sceneDescriptionStepSchema = baseVNStepSchema.extend({
+  type: z.literal("scene_description"),
+  participantIds: z.array(z.string()).optional(),
+  text: z.string(),
+});
+
 export const pauseStepSchema = baseVNStepSchema.extend({
   type: z.literal("pause"),
   durationMs: z.number().int().positive().optional(),
@@ -66,8 +85,16 @@ export const pauseStepSchema = baseVNStepSchema.extend({
 
 export const transitionStepSchema = baseVNStepSchema.extend({
   type: z.literal("transition"),
-  name: z.string().optional(),
-  cameraEffect: z.enum(["shake_heavy", "shake_light", "flash_white"]).optional(),
+  name: z.string().nullish(),
+  cameraEffect: z
+    .enum(["none", "shake_light", "shake_heavy", "zoom_in_slow", "zoom_punch", "flash_white", "reset"])
+    .nullish(),
+});
+
+export const bgmStepSchema = baseVNStepSchema.extend({
+  type: z.literal("bgm"),
+  trackId: z.enum(["daily", "warm", "romantic", "tense", "sad", "mysterious", "stop"]),
+  fadeMs: z.number().nonnegative().optional(),
 });
 
 export const vnStepSchema = z.discriminatedUnion("type", [
@@ -77,8 +104,11 @@ export const vnStepSchema = z.discriminatedUnion("type", [
   narrationStepSchema,
   sayStepSchema,
   thoughtStepSchema,
+  actionStepSchema,
+  sceneDescriptionStepSchema,
   pauseStepSchema,
   transitionStepSchema,
+  bgmStepSchema,
 ]);
 
 export const vnScriptSchema = z.object({
@@ -96,6 +126,6 @@ export const unitToStepMapSchema = z.object({
     z.object({
       unitId: z.string(),
       stepIds: z.array(z.string()),
-    })
+    }),
   ),
 });

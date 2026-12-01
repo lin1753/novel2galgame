@@ -8,7 +8,17 @@ export type VNStepType =
   | "pause"
   | "transition"
   | "action"
-  | "scene_description";
+  | "scene_description"
+  | "bgm";
+
+export type BgmTrackId =
+  | "daily"
+  | "warm"
+  | "romantic"
+  | "tense"
+  | "sad"
+  | "mysterious"
+  | "stop";
 
 export interface BaseVNStep {
   stepId: string;
@@ -23,6 +33,8 @@ export interface BgStep extends BaseVNStep {
   type: "bg";
   backgroundId: string;
   backgroundLabel?: string;
+  timeOfDay?: "day" | "sunset" | "night";
+  atmosphere?: "normal" | "flashback" | "rain" | "sunset_glow";
 }
 
 export interface ShowStep extends BaseVNStep {
@@ -86,7 +98,20 @@ export interface TransitionStep extends BaseVNStep {
   type: "transition";
   name?: string;
   /** Camera effect for cinematic impact */
-  cameraEffect?: "none" | "shake_light" | "shake_heavy" | "zoom_in_slow" | "zoom_punch" | "flash_white";
+  cameraEffect?:
+    | "none"
+    | "shake_light"
+    | "shake_heavy"
+    | "zoom_in_slow"
+    | "zoom_punch"
+    | "flash_white"
+    | "reset";
+}
+
+export interface BgmStep extends BaseVNStep {
+  type: "bgm";
+  trackId: BgmTrackId;
+  fadeMs?: number;
 }
 
 export type VNStep =
@@ -99,7 +124,8 @@ export type VNStep =
   | ActionStep
   | SceneDescriptionStep
   | PauseStep
-  | TransitionStep;
+  | TransitionStep
+  | BgmStep;
 
 export interface VNScript {
   sceneId: string;

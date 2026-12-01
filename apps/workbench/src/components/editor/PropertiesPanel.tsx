@@ -47,6 +47,8 @@ function buildDefaultStepForType(newType: VNStep['type'], prev: VNStep): VNStep 
       return { ...base, type: 'pause', durationMs: 1000 }
     case 'transition':
       return { ...base, type: 'transition', name: 'fade', cameraEffect: 'none' }
+    case 'bgm':
+      return { ...base, type: 'bgm', trackId: 'daily', fadeMs: 1000 }
   }
 }
 

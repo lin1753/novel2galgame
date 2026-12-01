@@ -1,7 +1,8 @@
-import type { NarrativeUnit, NarrativeParsingResult } from "@novel2gal/core";
+import type { NarrativeUnit, NarrativeParsingResult, NarrativeUnitType } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
 import { sanitizeForPrompt } from "../shared/normalize.js";
+import { splitChapterDeterministically } from "../shared/dialogue-splitter.js";
 import { loadPrompt } from "../prompt-loader.js";
 
 export interface NarrativeParsingInput {
@@ -10,65 +11,44 @@ export interface NarrativeParsingInput {
   chapterText: string;
 }
 
-export const SYSTEM_PROMPT = `你是一个中文小说文本分析专家。你的任务是将小说章节文本分解为叙事单元 (NarrativeUnit)。
+export const SYSTEM_PROMPT = `你是一个中文小说文本分析专家。系统已完成 0-token 预分句与引号剥离，你的任务仅是根据上下文为每个编号叙事单元标注准确类型。
 
-每个叙事单元有以下类型:
-- dialogue: 对话 (角色说出的话, 通常有引号)
-- narration: 叙述/描写 (第三人称叙述, 场景描写)
-- thought: 心理活动/内心独白 (角色的内心想法)
-- action: 动作描写 (角色的具体动作行为)
-- scene_description: 场景/环境描写 (背景、天气、地点描写)
+每个叙事单元类型必须严格为以下 5 种之一:
+- dialogue: 对话 (角色说出的话)
+- narration: 叙述 (第三人称客观叙述与心理背景交代)
+- thought: 心理活动/内心独白 (明确属于某角色的内心想法)
+- action: 动作描写/说话伴随动作 (角色的具体动作、神态反应)
+- scene_description: 场景/环境描写 (环境、天气、光线、室内陈设)
 
-规则:
-1. 每个段落或语义独立的句子应归为一个叙事单元
-2. 对话必须与说话人引号匹配
-3. 保持原文顺序不变, 不要修改原文内容
-4. 为每个单元分配从0开始递增的 order
-5. 为每个单元提供置信度 (0-1)
-6. JSON 转义要求: originalText 内的任何半角双引号 " 必须转义为 \\" 或替换为中文引号 “ ”，绝对禁止出现裸双引号。如果内容为空，保留空字符串。
+【核心协议：仅输出索引 JSON，禁止回抄原文】
+只输出每个单元序号 i 对应的 type 和可选 confidence，绝对不要在 JSON 中重复 originalText！
 
-## JSON 引号处理 Good/Bad Cases
-
-### ❌ BAD — 导致 JSON 崩溃：
-{"originalText": "他说："你知道吗？"她没回答。"}
-
-### ✅ GOOD — 正确处理方式：
-方式1 - 使用中文引号（推荐）：
-{"originalText": "他说：“你知道吗？”她没回答。"}
-方式2 - 转义英文双引号：
-{"originalText": "他说：\\"你知道吗?\\"她没回答。"}
-
-输出格式必须是纯 JSON，不需要 \`\`\`json 包装，格式如下:
+输出 JSON 格式:
 {
-  "units": [
-    {
-      "unitId": "unit_0001_0001",
-      "chapterId": "<chapterId>",
-      "order": 0,
-      "originalText": "原文内容(必须转义引号)",
-      "type": "dialogue|narration|thought|action|scene_description",
-      "confidence": 0.95
-    }
+  "labels": [
+    {"i": 0, "type": "scene_description", "confidence": 0.92},
+    {"i": 1, "type": "action", "confidence": 0.90},
+    {"i": 2, "type": "dialogue", "confidence": 0.96}
   ]
 }`;
 
 /**
- * Single source of truth for narrative chunking (Task-3 convergence).
- *
- * 取值依据 (500):
- * - 中文约 1.5–2 tokens/字 → 500 字 ≈ 750–1000 tokens 输入；
- * - LLM 输出 JSON 需回声 originalText + 单元字段，膨胀约 2–3 倍 ≈ 2000–3000 tokens，
- *   加上 system prompt (~1000 tokens) 仍远低于单次调用 maxTokens=16384；
- * - 500 字约覆盖若干自然段，保留段落级上下文做对话/归属判断，切更碎会丢上下文，
- *   切更大则 JSON 输出逼近 maxTokens 易被截断（finish_reason=length → 空/残数据）。
- * 分块逻辑与测试必须引用本常量，禁止在别处硬编码第二份 500。
+ * Single source of truth for narrative sliding window chunking (v2.0 index-only protocol: 2500 chars).
  */
-export const NARRATIVE_CHUNK_MAX_CHARS = 500;
+export const NARRATIVE_CHUNK_MAX_CHARS = 2500;
+
+const VALID_TYPES = new Set<NarrativeUnitType>([
+  "dialogue",
+  "narration",
+  "thought",
+  "action",
+  "scene_description",
+]);
 
 export async function runNarrativeParsingAgent(
   input: NarrativeParsingInput,
   provider: LLMProvider,
-  model: string
+  model: string,
 ): Promise<AgentResult<NarrativeParsingResult>> {
   const { chapterId, chapterTitle, chapterText } = input;
   const systemPrompt = loadPrompt("narrative-parsing", SYSTEM_PROMPT);
@@ -77,55 +57,91 @@ export async function runNarrativeParsingAgent(
     return { success: false, failureLevel: "hard", errorMessage: "Empty chapter text" };
   }
 
-  // 章节过长时分段处理（分段宽度见 NARRATIVE_CHUNK_MAX_CHARS）
   const textChunks = splitText(chapterText, NARRATIVE_CHUNK_MAX_CHARS);
   const allUnits: NarrativeUnit[] = [];
-  // S11a: count chunks produced by the L0 line-split fallback (LLM threw or
-  // returned no usable units) so the result carries an explicit marker.
   let fallbackChunks = 0;
 
   for (let chunkIdx = 0; chunkIdx < textChunks.length; chunkIdx++) {
-    const chunk = textChunks[chunkIdx];
-    const userPrompt = `请分析以下章节文本，将其分解为叙事单元。
+    const chunk = textChunks[chunkIdx]!;
+    const drafts = splitChapterDeterministically(chapterId, chunk);
+
+    const indexedLines = drafts
+      .map((d, i) => `[${i}] (${d.suggestedType}) ${sanitizeForPrompt(d.originalText)}`)
+      .join("\n");
+
+    const userPrompt = `请分析以下章节文本并标注每个单元的叙事类型。
 
 章节ID: ${chapterId}
 章节标题: ${chapterTitle}
 ${textChunks.length > 1 ? `分段: ${chunkIdx + 1}/${textChunks.length}` : ""}
 
-文本内容:
-${sanitizeForPrompt(chunk)}
+已切分单元列表:
+${indexedLines}
 
-【最终警告】请直接输出 JSON，禁止包含任何思考过程！不要输出任何多余的中文字符！`;
+【最终警告】请仅输出 JSON {"labels":[{"i":0,"type":"..."}]}，禁止回抄原文、禁止思考过程！`;
 
     let chunkUnits: NarrativeUnit[] = [];
     try {
-      const result = await provider.chatJson<{ units: NarrativeUnit[] }>({
+      const result = await provider.chatJson<any>({
         model,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
         temperature: 0.2,
-        maxTokens: 16384,
+        maxTokens: 8192,
         jsonMode: true,
       });
 
-      const rawUnits = Array.isArray(result)
-        ? result
-        : (result?.units ?? (result as any)?.narrative_units ?? (result as any)?.data ?? []);
-
-      chunkUnits = Array.isArray(rawUnits) ? rawUnits : [];
+      // Primary path: v2.0 index-only { labels: [{ i, type, confidence }] }
+      const rawLabels = Array.isArray(result?.labels) ? result.labels : null;
+      if (rawLabels && rawLabels.length > 0) {
+        const labelMap = new Map<number, { type: NarrativeUnitType; confidence?: number }>();
+        for (const item of rawLabels) {
+          const idx = Number(item?.i ?? item?.unit_id ?? item?.index);
+          const rawType = String(item?.type ?? "").trim() as NarrativeUnitType;
+          if (Number.isInteger(idx) && VALID_TYPES.has(rawType)) {
+            labelMap.set(idx, {
+              type: rawType,
+              confidence: typeof item.confidence === "number" ? item.confidence : undefined,
+            });
+          }
+        }
+        chunkUnits = drafts.map((d, i) => {
+          const hit = labelMap.get(i);
+          return {
+            unitId: d.unitId,
+            chapterId,
+            order: i,
+            originalText: d.originalText,
+            type: hit?.type ?? d.suggestedType,
+            confidence: hit?.confidence ?? d.confidence,
+            ...(d.preAttributedSpeakerId ? { preAttributedSpeakerId: d.preAttributedSpeakerId } : {}),
+            ...(d.preAttributedActorId ? { preAttributedActorId: d.preAttributedActorId } : {}),
+            ...(d.preAttributedName ? { preAttributedName: d.preAttributedName } : {}),
+          } as NarrativeUnit;
+        });
+      } else {
+        // Legacy fixture compat: { units: [...] }
+        const rawUnits = Array.isArray(result)
+          ? result
+          : (result?.units ?? result?.narrative_units ?? result?.data ?? []);
+        if (Array.isArray(rawUnits) && rawUnits.length > 0) {
+          chunkUnits = rawUnits;
+        }
+      }
     } catch (err: any) {
       if (err?.name === "AbortError" || err?.message?.includes("Aborted")) throw err;
-      console.warn(`[narrativeParsingAgent] Chunk ${chunkIdx + 1}/${textChunks.length} LLM failed, using fallback line segmentation: ${err instanceof Error ? err.message : String(err)}`);
+      console.warn(
+        `[narrativeParsingAgent] Chunk ${chunkIdx + 1}/${textChunks.length} LLM failed, using deterministic fallback: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
 
-    // 智能保底：若 LLM 未返回有效单元或调用异常，按段落/对白切分规则保底
     if (chunkUnits.length === 0 && chunk.trim().length > 0) {
       fallbackChunks++;
       const lines = chunk.split(/\n+/).filter((l) => l.trim().length > 0);
       chunkUnits = lines.map((line, lIdx) => {
-        const isDialogue = line.includes("“") || line.includes("”") || line.includes("\"");
+        const isDialogue = line.includes("“") || line.includes("”") || line.includes('"') || line.includes("「");
         return {
           unitId: `unit_${chapterId.replace("chapter_", "")}_${String(allUnits.length + lIdx).padStart(4, "0")}`,
           chapterId,
@@ -137,7 +153,6 @@ ${sanitizeForPrompt(chunk)}
       });
     }
 
-    // 修正 unitId 和 chapterId
     for (const unit of chunkUnits) {
       unit.chapterId = chapterId;
       unit.order = allUnits.length;
@@ -148,8 +163,6 @@ ${sanitizeForPrompt(chunk)}
     }
   }
 
-  // LLM 可能跨分段重复使用同一个 unitId（每段都从 unit_xxx_0000 重新编号），
-  // 这里强制全局唯一：重复或缺失的 id 按全局顺序重新生成
   const seenUnitIds = new Set<string>();
   for (let i = 0; i < allUnits.length; i++) {
     const unit = allUnits[i]!;
@@ -165,10 +178,6 @@ ${sanitizeForPrompt(chunk)}
 
   return {
     success: true,
-    // S11a: explicit degraded marker (replaces chapter-stages heuristic).
-    // Set ONLY when at least one chunk actually took the L0 line-split
-    // fallback (LLM threw or returned no usable units). The global unitId
-    // renumbering above is a repair, not a fallback — it never sets this.
     ...(fallbackChunks > 0
       ? {
           degraded: "l0_narrative",

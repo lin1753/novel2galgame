@@ -406,9 +406,9 @@ export interface WorldBible {
 ### Phase 3：整场景有状态导演管线 + 确定性 `StageCompiler`
 - **涉及包**：`packages/agents`、`packages/ir`、`packages/pipeline`、`packages/evaluation`
 - **关键任务**：
-  - [ ] **3.1 确定性分句与云端滑窗索引**：实现 `dialogue-splitter.ts`（引号栈切分、“她说”剥离拆分为 `action + say`、>65 字长旁白分屏、规则预归因）；重构云端 `narrative` / `attribution` / `segmentation` 为 2500 字滑窗不回抄联合索引。
-  - [ ] **3.2 整场景有状态导演与保真度对齐**：重构 `vn-mapping-agent.ts` 废除 `BATCH_SIZE = 5`，锁定 8 表情与 `WorldBible` 地点，注入丸户流心理站位与适度运镜规范；更新 `Fidelity Review` 放行合法引导语清洗与长旁白拆分。
-  - [ ] **3.3 确定性舞台编译器 `StageCompiler`**：实现 `compileStageScript()`，确定性完成路人立绘清除、`say` 自动 `focus/dim` 聚焦轮转、`cameraEffect: "reset"` 自动归位保护。
+  - [x] **3.1 确定性分句与云端滑窗索引**：实现 `dialogue-splitter.ts`（引号栈切分、“她说”剥离拆分为 `action + say`、>65 字长旁白分屏、规则预归因）；重构云端 `narrative` / `attribution` / `segmentation` 为 2500 字滑窗不回抄联合索引。
+  - [x] **3.2 整场景有状态导演与保真度对齐**：重构 `vn-mapping-agent.ts` 废除 `BATCH_SIZE = 5`，锁定 8 表情与 `WorldBible` 地点，注入丸户流心理站位与适度运镜规范；更新 `Fidelity Review` 放行合法引导语清洗与长旁白拆分。
+  - [x] **3.3 确定性舞台编译器 `StageCompiler`**：实现 `compileStageScript()`，确定性完成路人立绘清除、`say` 自动 `focus/dim` 聚焦轮转、`cameraEffect: "reset"` 自动归位保护。
 - **Phase 3 验收门禁**：
   - 3,000 字章节全流程 LLM 请求云端档 ≤ 6 次、混合档云端 ≤ 4 次，JSON 解析失败率为 0；
   - 对话框内不再残留“她微笑着说”后缀，不存在任何无复位特写卡死或双人同时亮起 `focus`。

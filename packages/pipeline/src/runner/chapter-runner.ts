@@ -33,6 +33,7 @@ import {
 } from "../stages/schemas.js";
 import type { StageAgent, StageCtx } from "../stages/types.js";
 import { STAGE_VERSIONS } from "../stages/types.js";
+import { compileStageScript } from "../compiler/stage-compiler.js";
 import { Semaphore } from "./semaphore.js";
 import { PendingProposalStore, type PendingProposalRecord } from "./pending-store.js";
 
@@ -300,7 +301,7 @@ export async function runAttributionStep(
 
   const stageInput = { chapterId: state.chapterId, units: narrative.units, characterKnowledge, knownCharacters };
   const stageAgent = agent(deps, "attribution");
-  const sctx = stageCtx(state, deps, { rag: { knownCharacters: knownCharacters as any } });
+  const sctx = stageCtx(state, deps, { rag: { knownCharacters: knownCharacters as any }, worldBible });
   const artifactPath = chapterArtifactPath(deps, state, FILE_NAMES.attributedUnits);
 
   const cached = await withStageCache(
@@ -458,7 +459,7 @@ export async function runSegmentationStep(
 
   const stageInput = { chapterId: state.chapterId, units: attr.units, sceneHints };
   const stageAgent = agent(deps, "segmentation");
-  const sctx = stageCtx(state, deps);
+  const sctx = stageCtx(state, deps, { worldBible });
   const artifactPath = chapterArtifactPath(deps, state, FILE_NAMES.segmentation);
 
   const cached = await withStageCache(
@@ -605,8 +606,10 @@ export async function runSceneStep(
   };
 
   const signal = deps.signal;
+  const worldBible = loadWorldBible(deps, state.projectId);
   const sceneExtra = { sceneId: input.sceneId, sceneIndex: input.sceneIndex, sceneCount: input.sceneCount };
   const workerCtx = stageCtx(state, deps, {
+    worldBible,
     onProgress: (stage, message, extra) => deps.onProgress?.(stage, message, { ...sceneExtra, ...extra }),
   });
 
@@ -649,7 +652,16 @@ export async function runSceneStep(
         model: vnAgent.model,
         ctx: workerCtx,
       },
-      () => runVNMappingStage(stageInput as any, vnAgent, workerCtx),
+      async () => {
+        const mapped = await runVNMappingStage(stageInput as any, vnAgent, workerCtx);
+        const compiled = compileStageScript(mapped as any, {
+          worldBible,
+          sceneMood: scene.summary?.mood ?? scene.summary?.moodHint,
+          defaultTimeOfDay: scene.summary?.timeOfDay,
+          sceneTextHint: sceneUnits.map((u: any) => u.text ?? "").join(" ").slice(0, 600),
+        });
+        return compiled.script as any;
+      },
     );
   };
 

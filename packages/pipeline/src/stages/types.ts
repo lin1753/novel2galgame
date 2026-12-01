@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LLMProvider } from "@novel2gal/providers";
-import type { TaskType } from "@novel2gal/core";
+import type { TaskType, WorldBible } from "@novel2gal/core";
 
 /**
  * Stage context: everything a stage function needs that isn't its typed input.
@@ -36,6 +36,8 @@ export interface StageCtx {
    * stable when RAG lands.
    */
   rag?: RagSlots;
+  /** Optional project-level WorldBible for consistent casting, locations & art style. */
+  worldBible?: WorldBible | null;
   /**
    * Stage-cache behavior (stage 3). Additive: absent = no cache involvement.
    * keepDegraded=false (default) treats a degraded cached artifact as a miss.
@@ -118,10 +120,10 @@ export interface StageCacheDb {
 }
 
 export const STAGE_VERSIONS: Record<CacheStageType, number> = {
-  narrative_parsing: 2,
-  attribution: 3,
-  scene_segmentation: 2,
-  vn_mapping: 2,
+  narrative_parsing: 3,
+  attribution: 4,
+  scene_segmentation: 3,
+  vn_mapping: 3,
   fidelity_review: 2,
-  visual_prompt: 2,
+  visual_prompt: 3,
 };

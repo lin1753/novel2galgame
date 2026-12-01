@@ -213,6 +213,7 @@ export async function runAttributionStage(
       units: input.units as any,
       characterKnowledge: input.characterKnowledge,
       knownCharacters: input.knownCharacters as any,
+      ...(ctx.worldBible ? { worldBible: ctx.worldBible } : {}),
       ...(input.maxInvalidAttributionRate !== undefined
         ? { maxInvalidAttributionRate: input.maxInvalidAttributionRate }
         : {}),
@@ -256,7 +257,12 @@ export async function runSegmentationStage(
   ctx.onProgress?.("scene_segmentation", `Segmenting ${input.units.length} units`);
 
   const instrumented = stageInstrument(agent, ctx);
-  const segInput = { chapterId: input.chapterId, units: input.units as any, sceneHints: input.sceneHints };
+  const segInput = {
+    chapterId: input.chapterId,
+    units: input.units as any,
+    sceneHints: input.sceneHints,
+    ...(ctx.worldBible ? { worldBible: ctx.worldBible } : {}),
+  };
   const result = isLocalSftAgent(agent.model, agent.provider.name)
     ? await runLocalSftSegmentation(segInput, instrumented, agent.model)
     : await runSceneSegmentationAgent(segInput, instrumented, agent.model);
@@ -333,6 +339,7 @@ export async function runVNMappingStage(
       characters: input.characters as any,
       mappingMode: input.mappingMode,
       repairContext: input.repairContext,
+      ...(ctx.worldBible ? { worldBible: ctx.worldBible } : {}),
     },
     stageInstrument(agent, ctx),
     agent.model,
@@ -386,6 +393,7 @@ export async function runVisualPromptStage(
       styleTemplate: input.styleTemplate,
       characterKnowledge: input.characterKnowledge,
       sceneKnowledge: input.sceneKnowledge,
+      ...(ctx.worldBible ? { worldBible: ctx.worldBible } : {}),
     },
     stageInstrument(agent, ctx),
     agent.model,

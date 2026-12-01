@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// ===== VN Step Types (IR v1.0) =====
+// ===== VN Step Types (IR v1.2) =====
 
 const BaseStepFields = {
   stepId: z.string(),
@@ -14,6 +14,8 @@ export const BgStepSchema = z.object({
   type: z.literal("bg"),
   backgroundId: z.string(),
   backgroundLabel: z.string().optional(),
+  timeOfDay: z.enum(["day", "sunset", "night"]).optional(),
+  atmosphere: z.enum(["normal", "flashback", "rain", "sunset_glow"]).optional(),
 });
 
 export const ShowStepSchema = z.object({
@@ -66,9 +68,9 @@ export const TransitionStepSchema = z.object({
   ...BaseStepFields,
   type: z.literal("transition"),
   name: z.string().nullish(),
-  // LLMs emit cameraEffect: null (16 occurrences across 49 real scripts);
-  // v1.1 accepts null. Consumers all use truthy checks, so null ≈ absent.
-  cameraEffect: z.enum(["none", "shake_light", "shake_heavy", "zoom_in_slow", "zoom_punch", "flash_white"]).nullish(),
+  cameraEffect: z
+    .enum(["none", "shake_light", "shake_heavy", "zoom_in_slow", "zoom_punch", "flash_white", "reset"])
+    .nullish(),
 });
 
 export const ActionStepSchema = z.object({
@@ -86,6 +88,13 @@ export const SceneDescriptionStepSchema = z.object({
   text: z.string(),
 });
 
+export const BgmStepSchema = z.object({
+  ...BaseStepFields,
+  type: z.literal("bgm"),
+  trackId: z.enum(["daily", "warm", "romantic", "tense", "sad", "mysterious", "stop"]),
+  fadeMs: z.number().nonnegative().optional(),
+});
+
 // ===== Discriminated Union =====
 
 export const VNStepSchema = z.discriminatedUnion("type", [
@@ -99,6 +108,7 @@ export const VNStepSchema = z.discriminatedUnion("type", [
   TransitionStepSchema,
   ActionStepSchema,
   SceneDescriptionStepSchema,
+  BgmStepSchema,
 ]);
 
 // ===== VNScript =====
@@ -108,12 +118,11 @@ export const VNScriptSchema = z.object({
   chapterId: z.string(),
   steps: z.array(VNStepSchema),
   mappingMode: z.enum(["standard", "conservative"]),
-  overallConfidence: z.number().optional(),
+  overallConfidence: z.number().min(0).max(1).optional(),
   suspiciousExpansions: z.array(z.string()).optional(),
 });
 
 // ===== IR Version =====
 
-/** v1.1 (additive): action + scene_description step types — the de-facto
- * production set since Phase 12-13; unified with real corpus 2026-10-03. */
-export const IR_VERSION = "1.1" as const;
+/** v1.2 (additive): bgm step + cameraEffect "reset" + BgStep timeOfDay/atmosphere. */
+export const IR_VERSION = "1.2" as const;

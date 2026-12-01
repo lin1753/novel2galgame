@@ -42,7 +42,7 @@ const STRIP_ALLOWLIST = new Set<string>([
 
 /** Contract fields per step type (from the IR v1.1 schema). */
 const CONTRACT_FIELDS: Record<string, string[]> = {
-  bg: ["stepId", "order", "sourceUnitIds", "confidence", "type", "backgroundId", "backgroundLabel"],
+  bg: ["stepId", "order", "sourceUnitIds", "confidence", "type", "backgroundId", "backgroundLabel", "timeOfDay", "atmosphere"],
   show: ["stepId", "order", "sourceUnitIds", "confidence", "type", "characterId", "expression", "position", "shotType", "scale", "enterEffect", "emphasis"],
   hide: ["stepId", "order", "sourceUnitIds", "confidence", "type", "characterId"],
   narration: ["stepId", "order", "sourceUnitIds", "confidence", "type", "text"],
@@ -52,11 +52,12 @@ const CONTRACT_FIELDS: Record<string, string[]> = {
   transition: ["stepId", "order", "sourceUnitIds", "confidence", "type", "name", "cameraEffect"],
   action: ["stepId", "order", "sourceUnitIds", "confidence", "type", "characterId", "characterName", "text"],
   scene_description: ["stepId", "order", "sourceUnitIds", "confidence", "type", "participantIds", "text"],
+  bgm: ["stepId", "order", "sourceUnitIds", "confidence", "type", "trackId", "fadeMs"],
 };
 
-describe("IR v1.1 step-type unification (production corpus)", () => {
-  it("version is 1.1", () => {
-    expect(IR_VERSION).toBe("1.1");
+describe("IR v1.2 step-type unification (production corpus backward compatibility)", () => {
+  it("version is 1.2", () => {
+    expect(IR_VERSION).toBe("1.2");
   });
 
   it.each(SCRIPT_CORPUS)("%s parses against the unified schema", (name) => {
