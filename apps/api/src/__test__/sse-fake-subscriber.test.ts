@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { PipelineTaskQueue } from "../task-queue/task-queue.js";
 import type { ChapterProgressEvent } from "../task-queue/task-queue.js";
-import { getCheckpointManager, resetCheckpointManagerForTests } from "../orchestrator/run-chapter-graph.js";
 import type { ProgressEvent } from "../routes/progress.js";
 import type { ProjectState } from "@novel2gal/core";
 import {
@@ -166,12 +165,6 @@ beforeAll(() => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "n2g-sse-"));
 });
 afterAll(() => {
-  // The graph path opens the process-wide checkpoint singleton (checkpoints.db
-  // under dataDir/config); close it before rm, or Windows EBUSY fails teardown.
-  try {
-    getCheckpointManager(dataDir).close();
-  } catch { /* never created (retry test never reaches the graph) */ }
-  resetCheckpointManagerForTests();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 beforeEach(() => {

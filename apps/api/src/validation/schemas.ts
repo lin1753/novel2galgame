@@ -111,6 +111,11 @@ export const AssetPromptBodySchema = z.object({
   prompt: z.string().nullable(),
 });
 
+export const MergeWorldBibleCharsBodySchema = z.object({
+  sourceCharId: z.string().trim().min(1, "sourceCharId 不能为空"),
+  targetCharId: z.string().trim().min(1, "targetCharId 不能为空"),
+});
+
 export function parseBody<T extends z.ZodTypeAny>(
   schema: T,
   req: Request,

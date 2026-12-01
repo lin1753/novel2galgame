@@ -1,0 +1,258 @@
+export interface PrescanChapterInput {
+  chapterId: string;
+  title: string;
+  text: string;
+}
+
+export interface PrescanCharacterCandidate {
+  name: string;
+  mentions: number;
+  speechMentions: number;
+  firstChapterIndex: number;
+  chapterIndices: number[];
+  genderHints: { female: number; male: number };
+  appearanceSnippets: string[];
+}
+
+export interface PrescanLocationCandidate {
+  name: string;
+  mentions: number;
+  chapterIndices: number[];
+  timeHints: Array<"day" | "sunset" | "night">;
+}
+
+export interface PrescanExcerpts {
+  statsSummary: string;
+  characterCandidates: PrescanCharacterCandidate[];
+  locationCandidates: PrescanLocationCandidate[];
+  coOccurrences: Array<{ a: string; b: string; count: number }>;
+  sampledExcerpts: Array<{ chapterIndex: number; title: string; excerpt: string }>;
+}
+
+const STOP_NAMES = new Set([
+  "我们", "你们", "他们", "她们", "自己", "大家", "什么", "怎么", "为什么",
+  "这时", "此时", "此刻", "忽然", "突然", "连忙", "赶紧", "微笑", "冷笑",
+  "轻声", "低声", "大声", "心里", "心中", "抬头", "低头", "转身", "起身",
+  "伸手", "点头", "摇头", "叹气", "开口", "继续", "说道", "问道", "答道",
+  "看着", "望着", "听着", "想着", "觉得", "知道", "以为", "看见", "听到",
+  "没有", "不是", "可以", "已经", "只是", "但是", "然而", "如果", "因为",
+  "虽然", "不过", "之后", "然后", "一边", "一面", "同时", "最后", "其实",
+  "房间", "教室", "客厅", "门口", "窗外", "走廊", "办公室", "咖啡馆", "电话",
+  "手机", "声音", "眼神", "背影", "表情", "目光", "女孩", "男孩", "女人", "男人",
+  "店员", "服务员", "路人", "老师", "同学", "医生", "司机", "老板",
+]);
+
+const ROLE_NOUNS_RE = /(女孩|男孩|女人|男人|女生|男生|少女|少年|服务员|店员|医生|护士|老师|老板|司机|秘书|助理|房东|阿姨|大叔|青年|老人)/g;
+
+const SPEECH_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s])([\u4e00-\u9fa5]{2,3})(?:(?:对着|向|朝|冲)[\u4e00-\u9fa5]{1,4})?(?:淡淡|轻轻|冷冷|低声|轻声|笑着|微笑|皱眉|抬头|低头|忍不住|沉默片刻|顿了顿|急忙|连忙|无奈|小声|冷笑|挑眉|转身)?(?:地)?(?:笑道|说道|问道|答道|喊道|叫道|嘀咕|喃喃|冷哼|接话|接过话|说|道|问|笑|叹|喊|叫)[道着了一：:，]/g;
+
+const APPEARANCE_LINE_RE = /(?:长发|短发|黑发|金发|银发|卷发|马尾|刘海|瞳|眸|眼|眉|高鼻梁|肤|身高|身材|体型|西装|衬衫|白衬衫|长裙|短裙|连衣裙|校服|外套|风衣|大衣|毛衣|礼服|长袍|古装|汉服)/;
+
+const LOCATION_NOUN_RE = /(教室|办公室|图书馆|实验室|操场|天台|走廊|校门|宿舍|食堂|客厅|卧室|厨房|阳台|书房|公寓|别墅|医院|病房|咖啡馆|餐厅|饭店|酒店|酒吧|商场|超市|地铁站|公交站|机场|火车站|公园|街道|巷口|广场|会议室|公司|前台|电梯|车里|停车场|庭院|大殿|书院|茶楼|客栈|岗亭|警局|店铺)/g;
+
+/**
+ * Pass 0 deterministic book prescanner (0 LLM tokens).
+ * Scans all chapters to extract candidate characters, unnamed descriptors,
+ * co-occurrence pairs, appearance evidence lines, candidate locations, and evenly
+ * sampled chapter excerpts.
+ */
+export function prescanNovelForCasting(
+  chapters: PrescanChapterInput[],
+  maxSampleChars = 9000,
+): PrescanExcerpts {
+  const charMap = new Map<string, {
+    mentions: number;
+    speechMentions: number;
+    firstChapterIndex: number;
+    chapters: Set<number>;
+    female: number;
+    male: number;
+    snippets: string[];
+  }>();
+
+  const locMap = new Map<string, {
+    mentions: number;
+    chapters: Set<number>;
+    times: Set<"day" | "sunset" | "night">;
+  }>();
+
+  const coMap = new Map<string, number>();
+
+  const touchChar = (name: string, chIdx: number, isSpeech: boolean) => {
+    let entry = charMap.get(name);
+    if (!entry) {
+      entry = {
+        mentions: 0,
+        speechMentions: 0,
+        firstChapterIndex: chIdx,
+        chapters: new Set(),
+        female: 0,
+        male: 0,
+        snippets: [],
+      };
+      charMap.set(name, entry);
+    }
+    entry.mentions++;
+    if (isSpeech) entry.speechMentions++;
+    entry.chapters.add(chIdx);
+    if (chIdx < entry.firstChapterIndex) entry.firstChapterIndex = chIdx;
+    return entry;
+  };
+
+  for (let chIdx = 0; chIdx < chapters.length; chIdx++) {
+    const ch = chapters[chIdx]!;
+    const text = ch.text || "";
+    const chapterChars = new Set<string>();
+
+    // 1. Speech verb extraction
+    SPEECH_NAME_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = SPEECH_NAME_RE.exec(text)) !== null) {
+      const candidate = m[1]!;
+      if (STOP_NAMES.has(candidate) || candidate.length < 2) continue;
+      if (/^[一二三四五六七八九十第这那每各某些]/.test(candidate)) continue;
+      touchChar(candidate, chIdx, true);
+      chapterChars.add(candidate);
+    }
+
+    // 2. Unnamed descriptive role nouns (e.g. "女孩", "服务员") to help cross-chapter alias merging
+    ROLE_NOUNS_RE.lastIndex = 0;
+    while ((m = ROLE_NOUNS_RE.exec(text)) !== null) {
+      const noun = m[1]!;
+      touchChar(noun, chIdx, false);
+    }
+
+    // 3. Line-by-line appearance evidence + pronoun counts + location hints
+    const lines = text.split(/\n+/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      if (APPEARANCE_LINE_RE.test(line)) {
+        for (const name of chapterChars) {
+          if (line.includes(name)) {
+            const entry = charMap.get(name);
+            if (entry && entry.snippets.length < 5) {
+              entry.snippets.push(line.slice(0, 120));
+            }
+          }
+        }
+      }
+
+      if (line.includes("她")) {
+        for (const name of chapterChars) {
+          if (line.includes(name)) charMap.get(name)!.female++;
+        }
+      }
+      if (line.includes("他")) {
+        for (const name of chapterChars) {
+          if (line.includes(name)) charMap.get(name)!.male++;
+        }
+      }
+
+      LOCATION_NOUN_RE.lastIndex = 0;
+      let lm: RegExpExecArray | null;
+      while ((lm = LOCATION_NOUN_RE.exec(line)) !== null) {
+        const loc = lm[1]!;
+        let le = locMap.get(loc);
+        if (!le) {
+          le = { mentions: 0, chapters: new Set(), times: new Set() };
+          locMap.set(loc, le);
+        }
+        le.mentions++;
+        le.chapters.add(chIdx);
+        if (/夜|晚|凌晨|午夜|黑夜|路灯|月光/.test(line)) le.times.add("night");
+        else if (/黄昏|傍晚|夕阳|余晖|日落/.test(line)) le.times.add("sunset");
+        else le.times.add("day");
+      }
+    }
+
+    // 4. Co-occurrence among strong named characters in chapter
+    const strongNames = [...chapterChars].filter((n) => (charMap.get(n)?.speechMentions ?? 0) >= 1).slice(0, 12);
+    for (let i = 0; i < strongNames.length; i++) {
+      for (let j = i + 1; j < strongNames.length; j++) {
+        const [a, b] = [strongNames[i]!, strongNames[j]!].sort();
+        const key = `${a}__${b}`;
+        coMap.set(key, (coMap.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
+  const characterCandidates: PrescanCharacterCandidate[] = [...charMap.entries()]
+    .map(([name, e]) => ({
+      name,
+      mentions: e.mentions,
+      speechMentions: e.speechMentions,
+      firstChapterIndex: e.firstChapterIndex,
+      chapterIndices: [...e.chapters].sort((a, b) => a - b),
+      genderHints: { female: e.female, male: e.male },
+      appearanceSnippets: e.snippets,
+    }))
+    .sort((a, b) => (b.speechMentions * 3 + b.mentions) - (a.speechMentions * 3 + a.mentions))
+    .slice(0, 35);
+
+  const locationCandidates: PrescanLocationCandidate[] = [...locMap.entries()]
+    .map(([name, e]) => ({
+      name,
+      mentions: e.mentions,
+      chapterIndices: [...e.chapters].sort((a, b) => a - b),
+      timeHints: (e.times.size > 0 ? [...e.times] : ["day"]) as Array<"day" | "sunset" | "night">,
+    }))
+    .sort((a, b) => b.mentions - a.mentions)
+    .slice(0, 25);
+
+  const coOccurrences = [...coMap.entries()]
+    .map(([k, count]) => {
+      const [a, b] = k.split("__");
+      return { a: a!, b: b!, count };
+    })
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20);
+
+  // Evenly sample representative excerpts from early / middle / late chapters
+  const sampledExcerpts: Array<{ chapterIndex: number; title: string; excerpt: string }> = [];
+  if (chapters.length > 0) {
+    const sampleCount = Math.min(chapters.length, 6);
+    const step = chapters.length <= sampleCount ? 1 : (chapters.length - 1) / (sampleCount - 1);
+    const chosenIndices = new Set<number>();
+    for (let i = 0; i < sampleCount; i++) {
+      chosenIndices.add(Math.min(chapters.length - 1, Math.round(i * step)));
+    }
+    const perBudget = Math.max(600, Math.floor(maxSampleChars / chosenIndices.size));
+    for (const idx of [...chosenIndices].sort((a, b) => a - b)) {
+      const ch = chapters[idx]!;
+      sampledExcerpts.push({
+        chapterIndex: idx,
+        title: ch.title || `第${idx + 1}章`,
+        excerpt: (ch.text || "").slice(0, perBudget),
+      });
+    }
+  }
+
+  const lines: string[] = [];
+  lines.push(`全书共 ${chapters.length} 章`);
+  lines.push("【候选说话人/角色统计】");
+  for (const c of characterCandidates.slice(0, 25)) {
+    const gHint = c.genderHints.female > c.genderHints.male ? "女倾向" : c.genderHints.male > c.genderHints.female ? "男倾向" : "待确认";
+    lines.push(
+      `- ${c.name}: 发言线索=${c.speechMentions}, 总提及=${c.mentions}, 首现第${c.firstChapterIndex + 1}章, 跨章=${c.chapterIndices.length}章, ${gHint}` +
+        (c.appearanceSnippets.length > 0 ? ` | 外貌句: ${c.appearanceSnippets[0]}` : ""),
+    );
+  }
+  lines.push("【高频地点候选】");
+  for (const l of locationCandidates.slice(0, 18)) {
+    lines.push(`- ${l.name}: 提及=${l.mentions}, 时段=${l.timeHints.join("/")}`);
+  }
+  if (coOccurrences.length > 0) {
+    lines.push("【高频共现角色对】");
+    lines.push(coOccurrences.slice(0, 12).map((p) => `${p.a}+${p.b}(${p.count}章)`).join("，"));
+  }
+
+  return {
+    statsSummary: lines.join("\n"),
+    characterCandidates,
+    locationCandidates,
+    coOccurrences,
+    sampledExcerpts,
+  };
+}

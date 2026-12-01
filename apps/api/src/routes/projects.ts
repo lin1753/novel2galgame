@@ -28,14 +28,23 @@ import {
   writeChapterSource,
   readCharacterProfiles,
   writeCharacterProfiles,
+  readWorldBible,
+  writeWorldBible,
 } from "@novel2gal/storage";
+import { schemas } from "@novel2gal/core";
 import { runStructureAgent, runConsistencyReviewAgent } from "@novel2gal/agents";
 import type { ChapterConsistencyData } from "@novel2gal/agents";
 import { createDefaultConfig, type AgentModelConfig } from "../orchestrator/index.js";
 import { PendingProposalStore } from "@novel2gal/pipeline";
-import { config, resolveModelConfig, resolveAgentModelsFromSlots } from "../config/index.js";
+import { config, resolveModelConfig, resolveAgentModelsFromSlots, createLLMProviderForSlot } from "../config/index.js";
 import { reindexAllProjects, reindexProject } from "../services/reindex-service.js";
-import { parseBody, CreateProjectBodySchema } from "../validation/schemas.js";
+import {
+  buildWorldBibleDraftFromProfiles,
+  syncWorldBibleToCharacterProfiles,
+  runAndPersistWorldBible,
+  mergeWorldBibleCharacters,
+} from "../services/world-bible-service.js";
+import { parseBody, CreateProjectBodySchema, MergeWorldBibleCharsBodySchema } from "../validation/schemas.js";
 import { sendApiError } from "../validation/errors.js";
 import { FetchLLMProvider } from "@novel2gal/providers";
 import type { LLMProvider } from "@novel2gal/providers";
@@ -663,203 +672,143 @@ export function createProjectRoutes(
     res.json(report);
   });
 
-  // GET /projects/:id/rag/characters - Get all accumulated character RAG memories
+  // GET /projects/:id/world-bible - Get WorldBible v2.0 (or read-only draft from legacy profiles)
+  router.get("/:id/world-bible", (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    const project = projectRepo.getById(projectId);
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
+
+    const existing = readWorldBible(config.dataDir, projectId);
+    if (existing) {
+      return res.json({ exists: true, worldBible: existing });
+    }
+    const profiles = readCharacterProfiles(config.dataDir, projectId);
+    const draft = buildWorldBibleDraftFromProfiles(projectId, profiles);
+    return res.json({ exists: false, worldBible: draft });
+  });
+
+  // POST /projects/:id/world-bible/run - Run Pass 0 full-book casting + location registry
+  router.post("/:id/world-bible/run", async (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    const project = projectRepo.getById(projectId);
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
+
+    const slot = createLLMProviderForSlot("textDirector");
+    const llm = slot?.provider ?? getProvider();
+    const model = slot?.model ?? project.config?.defaultTextModel ?? resolveModelConfig("text").model;
+    if (!llm) return sendApiError(res, 503, "LLM_PROVIDER_NOT_CONFIGURED", "No LLM provider configured");
+
+    try {
+      const result = await runAndPersistWorldBible({
+        dataDir: config.dataDir,
+        project,
+        chapterRepo,
+        provider: llm,
+        model,
+      });
+      res.json({ success: true, ...result });
+    } catch (err) {
+      return sendApiError(res, 500, "WORLD_BIBLE_FAILED", err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  // PUT /projects/:id/world-bible - Validate and persist user edits + lock
+  router.put("/:id/world-bible", (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    const project = projectRepo.getById(projectId);
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
+
+    const candidate = {
+      ...(req.body ?? {}),
+      projectId,
+      version: "2.0",
+      updatedAt: new Date().toISOString(),
+    };
+    const parsed = schemas.worldBibleSchema.safeParse(candidate);
+    if (!parsed.success) {
+      const firstMsg = parsed.error.issues[0]?.message ?? "WorldBible schema validation failed";
+      return sendApiError(res, 400, "VALIDATION_ERROR", firstMsg, parsed.error.issues);
+    }
+
+    writeWorldBible(config.dataDir, projectId, parsed.data);
+    syncWorldBibleToCharacterProfiles(config.dataDir, projectId, parsed.data);
+    (project.config as any).genreHint = parsed.data.genre;
+    (project.config as any).visualStyleTemplate = parsed.data.artStyleKey;
+    writeProjectState(config.dataDir, { ...project, updatedAt: new Date().toISOString() });
+
+    res.json({ success: true, worldBible: parsed.data });
+  });
+
+  // POST /projects/:id/world-bible/merge-characters - Merge duplicate character into target
+  router.post("/:id/world-bible/merge-characters", (req: Request, res: Response) => {
+    const projectId = param(req, "id");
+    const project = projectRepo.getById(projectId);
+    if (!project) return sendApiError(res, 404, "PROJECT_NOT_FOUND", "Project not found");
+
+    const parsed = parseBody(MergeWorldBibleCharsBodySchema, req, res);
+    if (!parsed) return;
+
+    try {
+      const worldBible = mergeWorldBibleCharacters(
+        config.dataDir,
+        projectId,
+        parsed.sourceCharId,
+        parsed.targetCharId,
+      );
+      res.json({ success: true, worldBible });
+    } catch (err) {
+      return sendApiError(res, 404, "WORLD_BIBLE_MERGE_FAILED", err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  // GET /projects/:id/rag/characters - Compatibility view backed by WorldBible v2.0 + character_profiles.json
   router.get("/:id/rag/characters", (req: Request, res: Response) => {
     const projectId = param(req, "id");
-    const charColl = rag?.knowledgeStore?.characters;
-    const records = charColl?.records ?? [];
-    
-    // Strictly isolate by current projectId, and auto-migrate unassigned legacy records
-    let migrated = false;
-    const projectRecords = records.filter((r: any) => {
-      const meta = r.metadata ?? {};
-      if (meta.projectId === projectId) return true;
-      // Legacy records without projectId are only adopted when their chapterId
-      // or record id actually belongs to this project — a blanket adoption
-      // would steal other projects' records on first GET
-      if (typeof meta.chapterId === "string" && meta.chapterId.startsWith(projectId)) {
-        meta.projectId = projectId;
-        migrated = true;
-        return true;
-      }
-      if (typeof r.id === "string" && r.id.startsWith(projectId)) {
-        meta.projectId = projectId;
-        migrated = true;
-        return true;
-      }
-      return false;
-    });
+    const bible = readWorldBible(config.dataDir, projectId);
+    const profiles = readCharacterProfiles(config.dataDir, projectId) || {};
 
-    if (migrated) {
-      try { charColl?.save?.(); } catch {}
-    }
-    
-    // Helper to normalize character names across chapters
-    const normalizeCharName = (rawName: string): string => {
-      let n = (rawName || "").trim().replace(/^char_/, "").replace(/_.*$/, "");
-      if (n.startsWith("hewen") || n.startsWith("heweiwen") || n.startsWith("heyiwen") || n.includes("何亦雯")) return "何亦雯";
-      if (n.startsWith("shenhao") || n.includes("沈浩")) return "沈浩";
-      if (n.startsWith("yueshuya") || n.startsWith("joshua") || n.includes("约书亚")) return "约书亚";
-      if (n.startsWith("mary") || n.includes("玛丽")) return "玛丽";
-      if (n.startsWith("adam") || n.includes("亚当")) return "亚当";
-      if (n.startsWith("lifeng") || n.includes("李峰")) return "李峰";
-      if (n.startsWith("zhonglan") || n.includes("钟岚")) return "钟岚";
-      if (n.startsWith("xiaowei") || n.includes("小薇")) return "小薇";
-      if (n.startsWith("xuanxuan") || n.includes("萱萱")) return "萱萱";
-      return rawName.trim();
-    };
-
-    // Group records by normalized canonicalName
-    const charMap = new Map<string, {
-      canonicalName: string;
-      characterId?: string;
-      basePrompt?: string;
-      appearances: Set<string>;
-      personalities: Set<string>;
-      relationships: Array<{ target: string; relation: string }>;
-      chapters: Set<string>;
-      timeline: Array<{ chapterTitle: string; chapterId: string; traitKind?: string; text: string }>;
-      chunks: Array<{ id: string; chapterId: string; chunkType: string; text: string }>;
-    }>();
-
-    // 1. First populate from locked global character profiles (if available)
-    try {
-      const globalProfiles = readCharacterProfiles(config.dataDir, projectId);
-      for (const [cid, prof] of Object.entries<any>(globalProfiles || {})) {
-        if (!prof) continue;
-        const name = normalizeCharName(prof.canonicalName || cid);
-        const basePrompt = prof.baseline?.basePrompt || prof.basePrompt;
-        if (!charMap.has(name)) {
-          charMap.set(name, {
-            canonicalName: name,
-            characterId: prof.characterId || cid,
+    const charList = bible
+      ? Object.values(bible.characters).map((c) => {
+          const prof = profiles[c.characterId];
+          const basePrompt = prof?.baseline?.basePrompt || prof?.basePrompt;
+          const specList = c.visualSpec
+            ? [c.visualSpec.hair, c.visualSpec.eyes, c.visualSpec.faceAndBuild, c.visualSpec.defaultOutfit].filter(Boolean)
+            : [];
+          return {
+            canonicalName: c.canonicalName,
+            characterId: c.characterId,
             basePrompt,
-            appearances: new Set(),
-            personalities: new Set(),
+            appearances: specList,
+            personalities: [c.personaSummary, `${c.gender} / ${c.roleTier}`].filter(Boolean),
             relationships: [],
-            chapters: new Set(),
+            chapters: [],
+            chunkCount: specList.length,
             timeline: [],
             chunks: [],
-          });
-        }
-        const entry = charMap.get(name)!;
-        if (basePrompt && !entry.basePrompt) entry.basePrompt = basePrompt;
-        if (prof.baseline?.hair) entry.appearances.add(`发型: ${prof.baseline.hair}`);
-        if (prof.baseline?.face) entry.appearances.add(`面容: ${prof.baseline.face}`);
-        if (prof.baseline?.build) entry.appearances.add(`身材: ${prof.baseline.build}`);
-        if (prof.baseline?.defaultAttire) entry.appearances.add(`常服: ${prof.baseline.defaultAttire}`);
-        if (prof.appearance) entry.appearances.add(prof.appearance);
-        if (prof.clothing) entry.appearances.add(`服装: ${prof.clothing}`);
-        if (prof.personality) entry.personalities.add(prof.personality);
-        if (prof.gender || prof.age) entry.personalities.add(`${prof.gender || ""} ${prof.age ? prof.age + "岁" : ""}`.trim());
-
-        // Append history timeline events
-        if (Array.isArray(prof.history)) {
-          for (const h of prof.history) {
-            if (h.outfit || h.action) {
-              const text = [h.outfit ? `[服装演变] ${h.outfit}` : "", h.action ? `[动作] ${h.action}` : ""].filter(Boolean).join(" ");
-              entry.timeline.push({
-                chapterTitle: h.chapterId || "剧情节点",
-                chapterId: h.chapterId || "",
-                traitKind: "history",
-                text,
-              });
-            }
-          }
-        }
-
-        if (Array.isArray(prof.evidence)) {
-          for (const ev of prof.evidence) {
-            if (ev?.quote) {
-              const quote = ev.quote.trim();
-              if (quote.length > 5 && !entry.chunks.some((c) => c.text.includes(quote))) {
-                entry.chunks.push({
-                  id: `${cid}_evidence_${entry.chunks.length}`,
-                  chapterId: ev.sourceUnitId || "母版",
-                  chunkType: "appearance",
-                  text: `[原文证据] ${quote}`,
-                });
-                entry.timeline.push({
-                  chapterTitle: ev.sourceUnitId || "小说原文",
-                  chapterId: ev.sourceUnitId || "",
-                  traitKind: "evidence",
-                  text: quote,
-                });
-                if (entry.appearances.size === 0 && /(?:身材|发|目|眉|面|脸|五官|卷|西装|白衬衫|挺拔)/.test(quote)) {
-                  entry.appearances.add(quote);
-                }
-              }
-            }
-          }
-        }
-        if (entry.appearances.size === 0 && basePrompt) {
-          entry.appearances.add(`[立绘基准] ${basePrompt}`);
-        }
-      }
-    } catch (e) {
-      console.warn(`[RAG Route] Failed to load character profiles:`, e);
-    }
-
-    // 2. Then merge from RAG vector records
-    for (const r of projectRecords) {
-      const meta = r.metadata ?? {};
-      const rawName = (meta.canonicalName as string) || (meta.characterId as string)?.replace(/^char_/, "") || "未知";
-      const name = normalizeCharName(rawName);
-      if (!charMap.has(name)) {
-        charMap.set(name, {
-          canonicalName: name,
-          characterId: meta.characterId as string,
-          appearances: new Set(),
-          personalities: new Set(),
-          relationships: [],
-          chapters: new Set(),
-          timeline: [],
-          chunks: [],
+          };
+        })
+      : Object.entries<any>(profiles).map(([cid, prof]) => {
+          const basePrompt = prof?.baseline?.basePrompt || prof?.basePrompt;
+          return {
+            canonicalName: prof?.canonicalName || cid,
+            characterId: prof?.characterId || cid,
+            basePrompt,
+            appearances: basePrompt ? [basePrompt] : [],
+            personalities: [],
+            relationships: [],
+            chapters: [],
+            chunkCount: basePrompt ? 1 : 0,
+            timeline: [],
+            chunks: [],
+          };
         });
-      }
-      const entry = charMap.get(name)!;
-      if (meta.chapterId) entry.chapters.add(meta.chapterId as string);
-      if (Array.isArray(meta.appearance)) meta.appearance.forEach((a: string) => entry.appearances.add(a));
-      else if (typeof meta.appearance === "string") entry.appearances.add(meta.appearance);
-      if (Array.isArray(meta.personality)) meta.personality.forEach((p: string) => entry.personalities.add(p));
-      else if (typeof meta.personality === "string") entry.personalities.add(meta.personality);
-      
-      const chunkText = (meta.text as string) || (meta.embedText as string) || "";
-      if (chunkText && !entry.chunks.some((c) => c.text === chunkText)) {
-        entry.chunks.push({
-          id: r.id,
-          chapterId: (meta.chapterId as string) ?? "",
-          chunkType: (meta.type as string) ?? (meta.chunkType as string) ?? "appearance",
-          text: chunkText,
-        });
-        entry.timeline.push({
-          chapterTitle: (meta.firstSeenIn as string) || (meta.chapterId as string) || "章节",
-          chapterId: (meta.chapterId as string) ?? "",
-          traitKind: (meta.type as string) ?? "identity",
-          text: chunkText,
-        });
-      }
-    }
-
-    const characters = Array.from(charMap.values()).map((c) => ({
-      canonicalName: c.canonicalName,
-      characterId: c.characterId,
-      basePrompt: c.basePrompt,
-      appearances: Array.from(c.appearances),
-      personalities: Array.from(c.personalities),
-      relationships: c.relationships,
-      chapters: Array.from(c.chapters),
-      chunkCount: c.chunks.length,
-      timeline: c.timeline,
-      chunks: c.chunks,
-    }));
 
     res.json({
       projectId,
-      totalCharacters: characters.length,
-      totalChunks: projectRecords.length,
-      engine: "bge-small-zh-v1.5 (512-dim Dense + BM25 Hybrid)",
-      characters,
+      totalCharacters: charList.length,
+      totalChunks: charList.length,
+      engine: bible ? "WorldBible v2.0 (Pass 0 Casting)" : "Legacy Character Profiles",
+      characters: charList,
     });
   });
 

@@ -30,6 +30,8 @@ export {
   readConsistencyReport,
   writeCharacterProfiles,
   readCharacterProfiles,
+  writeWorldBible,
+  readWorldBible,
   readAttributionResult,
   readSegmentationResult,
   readVisualPromptResult,

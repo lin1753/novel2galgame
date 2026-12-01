@@ -4,10 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { PipelineTaskQueue } from "../task-queue/task-queue.js";
 import type { ChapterProgressEvent, QueueChapter } from "../task-queue/task-queue.js";
-import {
-  getCheckpointManager,
-  resetCheckpointManagerForTests,
-} from "../orchestrator/run-chapter-graph.js";
 import type { ProjectState } from "@novel2gal/core";
 import {
   ScriptedProvider,
@@ -61,14 +57,11 @@ function happyScript(chapterId: string) {
 const teardowns: Array<() => void> = [];
 function registerTeardown(dataDir: string): void {
   teardowns.push(() => {
-    try { getCheckpointManager(dataDir).close(); } catch { /* not created */ }
-    resetCheckpointManagerForTests();
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
 }
 afterAll(() => {
   for (const t of teardowns) t();
-  resetCheckpointManagerForTests();
 });
 
 function chapterRepoStub() {

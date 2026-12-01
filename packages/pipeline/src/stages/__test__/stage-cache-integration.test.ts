@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CheckpointManager } from "../../graph/checkpoint-manager.js";
 import { runChapterWithGraph } from "../../../../../apps/api/src/orchestrator/run-chapter-graph.js";
 import { createDefaultConfig } from "../../../../../apps/api/src/orchestrator/index.js";
 import { writeCharacterProfiles } from "@novel2gal/storage";
@@ -250,26 +249,20 @@ function sceneRepoStub(): any {
 
 async function withEnv(
   tag: string,
-  fn: (env: { dataDir: string; cm: CheckpointManager }) => Promise<void>,
+  fn: (env: { dataDir: string }) => Promise<void>,
 ): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `n2g-tcache-${tag}-`));
   seedProfiles(dataDir);
-  const cm = new CheckpointManager({ dir: path.join(dataDir, "config") });
   try {
-    await fn({ dataDir, cm });
+    await fn({ dataDir });
   } finally {
-    try {
-      cm.close();
-    } catch {
-      /* best effort */
-    }
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 }
 
 function runGraph(
   dataDir: string,
-  cm: CheckpointManager,
+  _cm: unknown,
   opts: { text: string; provider: any; rag?: any },
 ): Promise<any> {
   return runChapterWithGraph({
@@ -282,7 +275,6 @@ function runGraph(
     provider: opts.provider,
     model: MODEL,
     signal: new AbortController().signal,
-    checkpointManager: cm,
     sceneRepo: sceneRepoStub(),
     rag: opts.rag,
   });
@@ -334,11 +326,11 @@ function readManifest(dataDir: string): {
 
 describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
   it("T3: upstream text change → narrative key changes, downstream all miss", async () => {
-    await withEnv("t3", async ({ dataDir, cm }) => {
+    await withEnv("t3", async ({ dataDir }) => {
       const p1 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION),
       );
-      const r1 = await runGraph(dataDir, cm, { text: TEXT_V1, provider: p1 });
+      const r1 = await runGraph(dataDir, null, { text: TEXT_V1, provider: p1 });
       expect(r1.outcome).toBe("succeeded");
       const snap1Chapter = snapChapter(dataDir);
       const snap1S1 = snapScene(dataDir, SID1);
@@ -346,45 +338,39 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
       const man1 = readManifest(dataDir);
       expect(man1).toEqual({ stagesRun: 9, stagesCached: 0 });
 
-      // Second run: one sentence appended to the chapter text. Fresh provider
-      // whose scripted narrative/attribution carry the marker forward.
       const p2 = new ScriptedProvider(buildScript(NARRATIVE_V2, ATTRIBUTION_V2));
-      const r2 = await runGraph(dataDir, cm, { text: TEXT_V2, provider: p2 });
+      const r2 = await runGraph(dataDir, null, { text: TEXT_V2, provider: p2 });
       expect(r2.outcome).toBe("succeeded");
       expect(p2.calls.length).toBeGreaterThan(0);
 
       const snap2Chapter = snapChapter(dataDir);
       const snap2S1 = snapScene(dataDir, SID1);
       const snap2S2 = snapScene(dataDir, SID2);
-      // Narrative key changed (upstream invalidation happened)…
       expect(snap2Chapter.narrative).not.toBe(snap1Chapter.narrative);
-      // …and every downstream stage missed (all keys changed).
       expect(snap2Chapter.attribution).not.toBe(snap1Chapter.attribution);
       expect(snap2Chapter.segmentation).not.toBe(snap1Chapter.segmentation);
       for (const k of ["vn", "fidelity", "vp"] as const) {
         expect(snap2S1[k]).not.toBe(snap1S1[k]);
         expect(snap2S2[k]).not.toBe(snap1S2[k]);
       }
-      // Full recompute: zero cache hits on the second run.
       expect(readManifest(dataDir)).toEqual({ stagesRun: 9, stagesCached: 0 });
     });
   }, 60_000);
 
   it("T4: identical input → full hit, zero LLM calls", async () => {
-    await withEnv("t4", async ({ dataDir, cm }) => {
+    await withEnv("t4", async ({ dataDir }) => {
       const p1 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION),
       );
-      const r1 = await runGraph(dataDir, cm, { text: TEXT_V1, provider: p1 });
+      const r1 = await runGraph(dataDir, null, { text: TEXT_V1, provider: p1 });
       expect(r1.outcome).toBe("succeeded");
       expect(p1.calls.length).toBe(9);
       expect(readManifest(dataDir)).toEqual({ stagesRun: 9, stagesCached: 0 });
 
-      // Brand-new provider instance, byte-identical input.
       const p2 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION),
       );
-      const r2 = await runGraph(dataDir, cm, { text: TEXT_V1, provider: p2 });
+      const r2 = await runGraph(dataDir, null, { text: TEXT_V1, provider: p2 });
       expect(r2.outcome).toBe("succeeded");
       expect(p2.calls.length).toBe(0);
       expect(readManifest(dataDir)).toEqual({ stagesRun: 0, stagesCached: 9 });
@@ -392,11 +378,11 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
   }, 60_000);
 
   it("T7: RAG injection change → attribution+downstream miss, narrative still hit", async () => {
-    await withEnv("t7", async ({ dataDir, cm }) => {
+    await withEnv("t7", async ({ dataDir }) => {
       const p1 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION),
       );
-      const r1 = await runGraph(dataDir, cm, {
+      const r1 = await runGraph(dataDir, null, {
         text: TEXT_V1,
         provider: p1,
         rag: fakeRag(1),
@@ -406,14 +392,10 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
       const snap1S1 = snapScene(dataDir, SID1);
       const snap1S2 = snapScene(dataDir, SID2);
 
-      // Only the RAG variant changes (knownCharacters + characterKnowledge);
-      // the scripted attribution V2 simulates the LLM seeing new knowledge.
-      // NOTE: p2's narrative entry is byte-identical V1 on purpose — the
-      // narrative stage must HIT (its input never changed).
       const p2 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, ATTRIBUTION_K2),
       );
-      const r2 = await runGraph(dataDir, cm, {
+      const r2 = await runGraph(dataDir, null, {
         text: TEXT_V1,
         provider: p2,
         rag: fakeRag(2),
@@ -423,55 +405,43 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
       const snap2Chapter = snapChapter(dataDir);
       const snap2S1 = snapScene(dataDir, SID1);
       const snap2S2 = snapScene(dataDir, SID2);
-      // Narrative input untouched → same key (proves RAG slots are NOT part
-      // of the narrative key, and the narrative stage hit).
       expect(snap2Chapter.narrative).toBe(snap1Chapter.narrative);
-      // Attribution input carries both RAG slots → key changed.
       expect(snap2Chapter.attribution).not.toBe(snap1Chapter.attribution);
-      // Cascade: segmentation + scene_0002 (owns the 丁香 unit) missed…
       expect(snap2Chapter.segmentation).not.toBe(snap1Chapter.segmentation);
       for (const k of ["vn", "fidelity", "vp"] as const) {
         expect(snap2S2[k]).not.toBe(snap1S2[k]);
-        // …while scene_0001 (untouched units) kept hitting — key EQUALITY is
-        // the isolation proof.
         expect(snap2S1[k]).toBe(snap1S1[k]);
       }
-      // 1 chapter hit (narrative) + 3 scene_0001 hits; 5 recomputes.
       expect(readManifest(dataDir)).toEqual({ stagesRun: 5, stagesCached: 4 });
     });
   }, 60_000);
 
   it("T10: single-scene edit → only that scene invalidated", async () => {
-    await withEnv("t10", async ({ dataDir, cm }) => {
+    await withEnv("t10", async ({ dataDir }) => {
       const p1 = new ScriptedProvider(
         buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION),
       );
-      const r1 = await runGraph(dataDir, cm, { text: TEXT_V1, provider: p1 });
+      const r1 = await runGraph(dataDir, null, { text: TEXT_V1, provider: p1 });
       expect(r1.outcome).toBe("succeeded");
       const snap1Chapter = snapChapter(dataDir);
       const snap1S1 = snapScene(dataDir, SID1);
       const snap1S2 = snapScene(dataDir, SID2);
 
-      // Edit confined to unit_0001_0001 (scene_0001's dialogue line).
       const p2 = new ScriptedProvider(
         buildScript(NARRATIVE_T10, ATTRIBUTION_T10),
       );
-      const r2 = await runGraph(dataDir, cm, { text: TEXT_T10, provider: p2 });
+      const r2 = await runGraph(dataDir, null, { text: TEXT_T10, provider: p2 });
       expect(r2.outcome).toBe("succeeded");
 
       const snap2S1 = snapScene(dataDir, SID1);
       const snap2S2 = snapScene(dataDir, SID2);
-      // Changed scene: all three scene stages missed…
       expect(snap2S1.vn).not.toBe(snap1S1.vn);
       expect(snap2S1.fidelity).not.toBe(snap1S1.fidelity);
       expect(snap2S1.vp).not.toBe(snap1S1.vp);
-      // Untouched scene: all keys identical (isolation proof)…
       expect(snap2S2.vn).toBe(snap1S2.vn);
       expect(snap2S2.fidelity).toBe(snap1S2.fidelity);
       expect(snap2S2.vp).toBe(snap1S2.vp);
-      // …and the chapter-level stages re-ran (their input is chapter-wide).
       expect(snapChapter(dataDir).narrative).not.toBe(snap1Chapter.narrative);
-      // 6 recomputes (3 chapter + 3 scene_0001), 3 hits (scene_0002).
       expect(readManifest(dataDir)).toEqual({ stagesRun: 6, stagesCached: 3 });
     });
   }, 60_000);
@@ -481,11 +451,10 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
 
     const runTwice = async (
       dataDir: string,
-      cm: CheckpointManager,
     ): Promise<void> => {
       for (let i = 0; i < 2; i++) {
         const provider = new ScriptedProvider(scriptV1());
-        const r = await runGraph(dataDir, cm, {
+        const r = await runGraph(dataDir, null, {
           text: TEXT_V1,
           provider,
         });
@@ -498,15 +467,8 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
     seedProfiles(dirA);
     seedProfiles(dirB);
     try {
-      const cmA = new CheckpointManager({ dir: path.join(dirA, "config") });
-      const cmB = new CheckpointManager({ dir: path.join(dirB, "config") });
-      try {
-        await runTwice(dirA, cmA);
-        await runTwice(dirB, cmB);
-      } finally {
-        try { cmA.close(); } catch { /* best effort */ }
-        try { cmB.close(); } catch { /* best effort */ }
-      }
+      await runTwice(dirA);
+      await runTwice(dirB);
 
       // Second runs were full hits on both independent workspaces: stats equal…
       const manA = readManifest(dirA);

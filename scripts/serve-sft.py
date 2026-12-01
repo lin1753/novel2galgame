@@ -1,19 +1,22 @@
 """
-OpenAI-compatible API server with LoRA hot-swap (one at a time).
+OpenAI-compatible API server with resident LoRA adapters and <1ms hot-swap.
 Uses transformers + bitsandbytes 4-bit for WSL2 compatibility.
 
 Supports model names:
-  - qwen3-8b-sft: base SFT model (no LoRA)
-  - narrative: swap to narrative-type LoRA (叙事单元分类)
-  - attribution: swap to attribution-best LoRA (角色归因)
-  - scene: swap to scene-boundary LoRA (场景边界)
+  - qwen3-8b-sft: base SFT model (adapters disabled)
+  - narrative: narrative-type LoRA (叙事单元分类)
+  - attribution: attribution-best LoRA (角色归因)
+  - scene: scene-boundary LoRA (场景边界)
 
 Usage:
     pip install transformers flask bitsandbytes accelerate torch peft
     python3 serve-sft.py
 """
 
-import os, json, time, uuid, threading
+import os
+import time
+import uuid
+import threading
 import torch
 from flask import Flask, request, jsonify
 
@@ -28,7 +31,7 @@ LORA_ADAPTERS = {
 }
 
 print(f"Base model: {BASE_MODEL_PATH}")
-print(f"LoRA adapters: {list(LORA_ADAPTERS.keys())}")
+print(f"LoRA adapters configured: {list(LORA_ADAPTERS.keys())}")
 
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from peft import PeftModel
@@ -52,45 +55,54 @@ base_model = AutoModelForCausalLM.from_pretrained(
 )
 print(f"Base model loaded. GPU memory: {torch.cuda.memory_allocated(0) / 1024**3:.1f} GB")
 
-# Current state
-current_model = base_model
-current_adapter = "base"
+# Preload all existing LoRA adapters once at startup so switching takes <1ms.
+peft_model = None
+loaded_adapters = []
+for adapter_name, adapter_path in LORA_ADAPTERS.items():
+    if not os.path.isdir(adapter_path):
+        print(f"  [WARN] Adapter directory missing, skipping '{adapter_name}': {adapter_path}")
+        continue
+    if peft_model is None:
+        peft_model = PeftModel.from_pretrained(base_model, adapter_path, adapter_name=adapter_name)
+    else:
+        peft_model.load_adapter(adapter_path, adapter_name=adapter_name)
+    loaded_adapters.append(adapter_name)
+    print(f"  Preloaded adapter '{adapter_name}' -> GPU: {torch.cuda.memory_allocated(0) / 1024**3:.1f} GB")
+
+active_model = peft_model if peft_model is not None else base_model
+current_adapter = loaded_adapters[0] if loaded_adapters else "base"
+if peft_model is not None and loaded_adapters:
+    peft_model.set_adapter(current_adapter)
+
 model_lock = threading.Lock()
 
 
-def switch_adapter(name: str):
-    """Load a LoRA adapter (replaces previous)."""
-    global current_model, current_adapter
-    if name == current_adapter:
-        return current_model
-
-    with model_lock:
-        path = LORA_ADAPTERS.get(name)
-        if not path:
-            current_model = base_model
-            current_adapter = "base"
-        else:
-            current_model = PeftModel.from_pretrained(base_model, path)
-            current_adapter = name
-        torch.cuda.empty_cache()
-        print(f"  Switched to adapter '{name}'. GPU: {torch.cuda.memory_allocated(0) / 1024**3:.1f} GB")
-
-    return current_model
+def resolve_adapter_name(model_name: str) -> str:
+    lower = (model_name or "").strip().lower()
+    if lower in loaded_adapters:
+        return lower
+    for name in ("narrative", "attribution", "scene"):
+        if name in lower and name in loaded_adapters:
+            return name
+    return "base"
 
 
-def get_model_for_request(model_name: str):
-    adapter = None
-    if model_name in LORA_ADAPTERS:
-        adapter = model_name
-    elif "narrative" in model_name:
-        adapter = "narrative"
-    elif "attribution" in model_name:
-        adapter = "attribution"
-    elif "scene" in model_name:
-        adapter = "scene"
+def select_adapter_locked(adapter_name: str):
+    """Switch resident adapter (<1ms). Must be called inside model_lock."""
+    global current_adapter
+    if peft_model is None:
+        current_adapter = "base"
+        return base_model
+
+    if adapter_name == "base" or adapter_name not in loaded_adapters:
+        peft_model.disable_adapter_layers()
+        current_adapter = "base"
     else:
-        adapter = "base"
-    return switch_adapter(adapter)
+        peft_model.enable_adapter_layers()
+        if current_adapter != adapter_name:
+            peft_model.set_adapter(adapter_name)
+        current_adapter = adapter_name
+    return peft_model
 
 
 app = Flask(__name__)
@@ -98,35 +110,36 @@ app = Flask(__name__)
 
 @app.route("/v1/chat/completions", methods=["POST"])
 def chat_completions():
-    data = request.json
+    data = request.json or {}
     messages = data.get("messages", [])
     model_name = data.get("model", "qwen3-8b-sft")
-    max_tokens = data.get("max_tokens", 512)
-    temperature = data.get("temperature", 0.3)
-    print(f"[REQ] model={model_name} max_tokens={max_tokens} msgs={len(messages)}", flush=True)
-
-    active_model = get_model_for_request(model_name)
+    max_tokens = int(data.get("max_tokens", 512))
+    temperature = float(data.get("temperature", 0.3))
+    target_adapter = resolve_adapter_name(model_name)
 
     text = tokenizer.apply_chat_template(
         messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
     )
-    # Strip thinking tags that the template may inject
     text = text.replace("<think>\n</think>\n\n", "").replace("<think></think>", "")
-    inputs = tokenizer(text, return_tensors="pt").to(active_model.device)
 
     try:
-        with torch.no_grad():
-            outputs = active_model.generate(
-                **inputs,
-                max_new_tokens=max_tokens,
-                temperature=temperature if temperature > 0 else None,
-                do_sample=temperature > 0,
-                top_p=data.get("top_p", 0.95),
-            )
+        # Hold lock across adapter selection and generation so concurrent calls never mix LoRAs
+        with model_lock:
+            infer_model = select_adapter_locked(target_adapter)
+            inputs = tokenizer(text, return_tensors="pt").to(infer_model.device)
+            with torch.no_grad():
+                outputs = infer_model.generate(
+                    **inputs,
+                    max_new_tokens=max_tokens,
+                    temperature=temperature if temperature > 0 else None,
+                    do_sample=temperature > 0,
+                    top_p=data.get("top_p", 0.95),
+                )
     except Exception as e:
         return jsonify({"error": f"Generation failed: {str(e)}"}), 500
 
-    generated = outputs[0][inputs["input_ids"].shape[-1]:]
+    prompt_len = inputs["input_ids"].shape[-1]
+    generated = outputs[0][prompt_len:]
     content = tokenizer.decode(generated, skip_special_tokens=True).strip()
 
     return jsonify({
@@ -140,9 +153,9 @@ def chat_completions():
             "finish_reason": "stop",
         }],
         "usage": {
-            "prompt_tokens": inputs["input_ids"].shape[-1],
-            "completion_tokens": len(generated),
-            "total_tokens": inputs["input_ids"].shape[-1] + len(generated),
+            "prompt_tokens": int(prompt_len),
+            "completion_tokens": int(len(generated)),
+            "total_tokens": int(prompt_len + len(generated)),
         },
     })
 
@@ -150,7 +163,7 @@ def chat_completions():
 @app.route("/v1/models", methods=["GET"])
 def list_models():
     models = [{"id": "qwen3-8b-sft", "object": "model"}]
-    for name in LORA_ADAPTERS:
+    for name in loaded_adapters:
         models.append({"id": name, "object": "model"})
     return jsonify({"data": models})
 
@@ -161,11 +174,13 @@ def health():
         "status": "ok",
         "gpu_memory_gb": round(torch.cuda.memory_allocated(0) / 1024**3, 1),
         "active_adapter": current_adapter,
-        "available_adapters": list(LORA_ADAPTERS.keys()),
+        "loaded_adapters": loaded_adapters,
+        "available_adapters": loaded_adapters,
     })
 
 
-print(f"\nStarting server on port {PORT}...")
-print(f"Models: qwen3-8b-sft, {', '.join(LORA_ADAPTERS.keys())}")
-print("Note: LoRA adapters swap one at a time (~3s each)")
-app.run(host="0.0.0.0", port=PORT, threaded=True)
+if __name__ == "__main__":
+    print(f"\nStarting server on port {PORT}...")
+    print(f"Models: qwen3-8b-sft, {', '.join(loaded_adapters)}")
+    print("Note: All LoRA adapters preloaded in memory; <1ms hot-swap enabled.")
+    app.run(host="0.0.0.0", port=PORT, threaded=True)

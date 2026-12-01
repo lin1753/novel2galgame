@@ -18,7 +18,6 @@
     "@novel2gal/ir": "workspace:*",
     "@novel2gal/pipeline": "workspace:*",
     "@novel2gal/providers": "workspace:*",
-    "@novel2gal/rag": "workspace:*",
     "@novel2gal/storage": "workspace:*",
     "cors": "^2.8.5",
     "dotenv": "^16.4.0",

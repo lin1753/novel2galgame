@@ -10,6 +10,7 @@ export const queryKeys = {
   attribution: (projectId?: string, chapterId?: string | null) => ['attribution', projectId, chapterId] as const,
   visualPrompt: (projectId?: string, sceneId?: string | null) => ['visual-prompt', projectId, sceneId] as const,
   assets: (projectId?: string) => ['assets', projectId] as const,
+  worldBible: (projectId?: string) => ['world-bible', projectId] as const,
   ragCharacters: (projectId?: string) => ['rag-characters', projectId] as const,
   tasks: (projectId?: string) => ['tasks', projectId] as const,
   configV2: ['config-v2'] as const,

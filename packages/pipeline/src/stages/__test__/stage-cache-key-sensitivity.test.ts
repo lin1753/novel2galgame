@@ -4,13 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { writeCharacterProfiles } from "@novel2gal/storage";
 import {
-  narrativeNode,
-  attributionNode,
-  segmentationNode,
-  sceneWorkerNode,
-} from "../../graph/chapter-nodes.js";
-import type { ChapterGraphStateType } from "../../graph/chapter-state.js";
-import type { ChapterGraphDeps } from "../../graph/chapter-deps.js";
+  runNarrativeStep,
+  runAttributionStep,
+  runSegmentationStep,
+  runSceneStep,
+} from "../../runner/chapter-runner.js";
+import type { ChapterRunnerState, ChapterRunnerDeps } from "../../runner/chapter-runner.js";
 import { metaPathFor } from "../stage-cache.js";
 import {
   ScriptedProvider,
@@ -63,7 +62,7 @@ function makeWorkspace(tag: string) {
   };
 }
 
-function makeState(over: Partial<ChapterGraphStateType> = {}): ChapterGraphStateType {
+function makeState(over: Partial<ChapterRunnerState> = {}): ChapterRunnerState {
   return {
     projectId: PROJ,
     chapterId: CHAPTER,
@@ -90,15 +89,16 @@ function makeState(over: Partial<ChapterGraphStateType> = {}): ChapterGraphState
     fallbackPolicy: "allow",
     error: null,
     cancelled: false,
+    waitingReview: false,
     nodeExecutions: {},
     ...over,
   };
 }
 
-function makeDeps(dataDir: string, provider: ScriptedProvider, over: Partial<ChapterGraphDeps> = {}): ChapterGraphDeps {
+function makeDeps(dataDir: string, provider: ScriptedProvider, over: Partial<ChapterRunnerDeps> = {}): ChapterRunnerDeps {
   return {
     dataDir,
-    provider,
+    provider: provider as any,
     model: "model-v1",
     sceneConcurrency: 1,
     rag: null,
@@ -139,9 +139,9 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
     const ws = makeWorkspace("narr");
     try {
       const artifact = path.join(ws.chDir, "narrative_units.json");
-      const runOnce = async (stateOver: Partial<ChapterGraphStateType>, model = "model-v1") => {
+      const runOnce = async (stateOver: Partial<ChapterRunnerState>, model = "model-v1") => {
         const provider = new ScriptedProvider([whenNarrative({ kind: "json", value: FIXTURE_NARRATIVE })]);
-        await narrativeNode({ state: makeState(stateOver), config: {}, deps: makeDeps(ws.dataDir, provider, { model }) });
+        await runNarrativeStep(makeState(stateOver), makeDeps(ws.dataDir, provider, { model }));
         return readKey(artifact);
       };
 
@@ -172,11 +172,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
 
       const runOnce = async (ragOpts: Parameters<typeof makeFakeRag>[0], model = "model-v1") => {
         const provider = new ScriptedProvider([whenAttribution({ kind: "json", value: FIXTURE_ATTRIBUTION })]);
-        await attributionNode({
-          state: makeState(),
-          config: {},
-          deps: makeDeps(ws.dataDir, provider, { model, rag: makeFakeRag(ragOpts) }),
-        });
+        await runAttributionStep(makeState(), makeDeps(ws.dataDir, provider, { model, rag: makeFakeRag(ragOpts) }));
         return readKey(attrPath);
       };
 
@@ -218,11 +214,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
 
       const runOnce = async (sceneHints: Parameters<typeof makeFakeRag>[0]["scenePatterns"], model = "model-v1") => {
         const provider = new ScriptedProvider([whenSegmentation({ kind: "json", value: FIXTURE_SEGMENTATION })]);
-        await segmentationNode({
-          state: makeState(),
-          config: {},
-          deps: makeDeps(ws.dataDir, provider, { model, rag: makeFakeRag({ scenePatterns: sceneHints }) }),
-        });
+        await runSegmentationStep(makeState(), makeDeps(ws.dataDir, provider, { model, rag: makeFakeRag({ scenePatterns: sceneHints }) }));
         return readKey(segPath);
       };
 
@@ -300,7 +292,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
           whenFidelity({ kind: "json", value: opts.fidelityValue ?? FIXTURE_FIDELITY(SID1) }),
           whenVisualPrompt({ kind: "json", value: FIXTURE_VISUAL_PROMPT(SID1) }),
         ]);
-        await sceneWorkerNode(
+        await runSceneStep(
           {
             sceneId: SID1,
             sceneIndex: 0,
@@ -312,7 +304,6 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
             styleTemplate: opts.styleTemplate ?? "urban-romance",
             fallbackPolicy: "allow",
           },
-          {},
           makeDeps(ws.dataDir, provider, {
             model: opts.model ?? "model-v1",
             rag: makeFakeRag({
@@ -376,8 +367,6 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
       expect(kRag.vp).not.toBe(base.vp);
 
       // 7) fidelity critical 触发 repairContext → repair 轮 vn_mapping key 必须不同于初轮
-      // 清除 fidelity 缓存文件以模拟首次审核判定为 critical，同时保留完全一致的 scene/units/model，
-      // 从而仅因 repairContext 注入而改变 vn_mapping 缓存 key。
       fs.rmSync(fidPath, { force: true });
       fs.rmSync(metaPathFor(fidPath), { force: true });
       let vnRepairCalls = 0;
@@ -408,7 +397,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
         }),
         whenVisualPrompt({ kind: "json", value: FIXTURE_VISUAL_PROMPT(SID1) }),
       ]);
-      await sceneWorkerNode(
+      await runSceneStep(
         {
           sceneId: SID1,
           sceneIndex: 0,
@@ -420,7 +409,6 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
           styleTemplate: "urban-romance",
           fallbackPolicy: "allow",
         },
-        {},
         makeDeps(ws.dataDir, repairProvider, {
           rag: makeFakeRag({
             sceneSearchChars: [{ canonicalName: "林晓", appearance: ["黑长直"], gender: "female" }],
@@ -429,9 +417,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
       );
       expect(vnRepairCalls).toBe(1);
       expect(fidCalls).toBe(2);
-      // repair 轮覆盖写入 vn_script.meta.json，其 key 含 repairContext，必不同于 base.vn
       expect(readKey(vnPath)).not.toBe(base.vn);
-      // fidelity_review 在 repair 轮输入了新版 vnScript，其 key 也必不同于 base.fid
       expect(readKey(fidPath)).not.toBe(base.fid);
 
       // 8) model 变动 → vn / fid / vp 三者均变动
@@ -447,32 +433,26 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
   it("fallbackPolicy 与 degraded 语义：默认 keepDegraded=false 必重算且 fail 策略阻断", async () => {
     const ws = makeWorkspace("degraded");
     try {
-      // 第一轮：触发 L0 降级（LLM 抛出错误，narrative agent 内部降级返回 degraded="l0_narrative"）
       const failProvider = new ScriptedProvider([
         whenNarrative({ kind: "error", message: "provider down" }),
       ]);
-      const rFail = await narrativeNode({
-        state: makeState({ fallbackPolicy: "fail" }),
-        config: {},
-        deps: makeDeps(ws.dataDir, failProvider),
-      });
+      const rFail = await runNarrativeStep(
+        makeState({ fallbackPolicy: "fail" }),
+        makeDeps(ws.dataDir, failProvider),
+      );
       expect(rFail.error).toContain("fallbackPolicy=fail");
       expect(failProvider.calls.length).toBe(1);
 
-      // 第二轮：恢复正常 provider，但同输入；因为磁盘上的 meta.degraded 非空，
-      // keepDegraded=false 默认必视为 miss 而不复用降级产物。
       const okProvider = new ScriptedProvider([
         whenNarrative({ kind: "json", value: FIXTURE_NARRATIVE }),
       ]);
-      const rRecover = await narrativeNode({
-        state: makeState({ fallbackPolicy: "fail" }),
-        config: {},
-        deps: makeDeps(ws.dataDir, okProvider),
-      });
+      const rRecover = await runNarrativeStep(
+        makeState({ fallbackPolicy: "fail" }),
+        makeDeps(ws.dataDir, okProvider),
+      );
       expect(rRecover.error).toBeUndefined();
       expect(okProvider.calls.length).toBe(1);
 
-      // 第三轮：sceneWorkerNode 在 vn_mapping 降级 + fallbackPolicy="fail" 时写入 sceneResults[sid].failed
       const attrPath = path.join(ws.chDir, "attributed_units.json");
       const segPath = path.join(ws.chDir, "segmentation.json");
       fs.writeFileSync(attrPath, JSON.stringify(FIXTURE_ATTRIBUTION, null, 2), "utf-8");
@@ -494,7 +474,7 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
         whenFidelity({ kind: "json", value: FIXTURE_FIDELITY(SID1) }),
         whenVisualPrompt({ kind: "json", value: FIXTURE_VISUAL_PROMPT(SID1) }),
       ]);
-      const rSceneFail = await sceneWorkerNode(
+      const rSceneFail = await runSceneStep(
         {
           sceneId: SID1,
           sceneIndex: 0,
@@ -506,11 +486,9 @@ describe("stage-cache key sensitivity (S4-c / U-7)", () => {
           styleTemplate: "urban-romance",
           fallbackPolicy: "fail",
         },
-        {},
         makeDeps(ws.dataDir, vnFailProvider),
       );
-      expect(rSceneFail.sceneResults?.[SID1]?.failed).toContain("fallbackPolicy=fail");
-      expect((rSceneFail as { error?: unknown }).error).toBeUndefined();
+      expect(rSceneFail.sceneResult.failed).toContain("fallbackPolicy=fail");
     } finally {
       ws.cleanup();
     }

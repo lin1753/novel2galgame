@@ -1,12 +1,25 @@
-// Unified LangGraph chapter pipeline.
-export { buildChapterGraph } from "./graph/chapter-graph.js";
-export { ChapterGraphState } from "./graph/chapter-state.js";
-export type { ChapterGraphStateType, SceneResultEntry, BibleProposalEntry } from "./graph/chapter-state.js";
-export type { ChapterGraphDeps } from "./graph/chapter-deps.js";
-export { CheckpointManager } from "./graph/checkpoint-manager.js";
-export { PendingProposalStore, pairKey } from "./graph/pending-store.js";
-export type { PendingProposalRecord } from "./graph/pending-store.js";
-export { Semaphore } from "./graph/semaphore.js";
+// Pure TypeScript chapter runner (replaces LangGraph orchestrator).
+export {
+  runChapterPipeline,
+  runNarrativeStep,
+  runAttributionStep,
+  runSegmentationStep,
+  runSceneStep,
+  commitBibleProposals,
+  buildCharacterKnowledge,
+} from "./runner/chapter-runner.js";
+export type {
+  ChapterRunnerDeps,
+  ChapterRunnerInput,
+  ChapterRunnerState,
+  SceneRunnerInput,
+  SceneStepOutput,
+  SceneResultEntry,
+  BibleProposalEntry,
+} from "./runner/chapter-runner.js";
+export { PendingProposalStore, pairKey } from "./runner/pending-store.js";
+export type { PendingProposalRecord } from "./runner/pending-store.js";
+export { Semaphore } from "./runner/semaphore.js";
 
 // Orchestrator-agnostic chapter stage functions & stage cache.
 export * from "./stages/chapter-stages.js";

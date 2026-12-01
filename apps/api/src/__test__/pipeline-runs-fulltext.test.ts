@@ -6,7 +6,6 @@ import http from "node:http";
 import { createDatabase } from "@novel2gal/storage";
 import { createServer } from "../server/server.js";
 import { config } from "../config/index.js";
-import { getCheckpointManager, resetCheckpointManagerForTests } from "../orchestrator/run-chapter-graph.js";
 import {
   ScriptedProvider,
   whenNarrative,
@@ -127,10 +126,6 @@ beforeAll(async () => {
 afterAll(() => {
   try { server?.close(); } catch { /* noop */ }
   try { (db as any).close?.(); } catch { /* noop */ }
-  // Close the checkpoint manager singleton BEFORE rm (Windows EBUSY guard —
-  // same pattern as sse-fake-subscriber.test.ts).
-  try { getCheckpointManager(tmpDir).close(); } catch { /* never created */ }
-  resetCheckpointManagerForTests();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 

@@ -17,7 +17,7 @@ import path from "node:path";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { ChapterRunManifest } from "@novel2gal/pipeline";
 import type { CacheMissDiagnosis } from "@novel2gal/pipeline/stages/stage-cache";
-import { CheckpointManager, PendingProposalStore } from "@novel2gal/pipeline";
+import { PendingProposalStore } from "@novel2gal/pipeline";
 import {
   ChapterRepository,
   ProjectRepository,
@@ -573,7 +573,6 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
   lines.push(`[smoke] ${chapterId} — ${chapterText.length} chars, title: ${chapter.title}`);
   lines.push(`[smoke] provider: ${deps.providerLabel}${deps.llmKeyHint ? ` (${deps.llmKeyHint})` : ""}`);
 
-  const cm = new CheckpointManager({ dir: path.join(opts.dataDir, "config") });
   const reports: RunReport[] = [];
   try {
     for (let i = 1; i <= runs; i++) {
@@ -594,7 +593,6 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
           signal: new AbortController().signal,
           onProgress: (stage, message) => console.log(`  [run${i}][${stage}] ${message.slice(0, 100)}`),
           sceneRepo: sceneRepoStub() as any,
-          checkpointManager: cm,
         });
       } catch (e) {
         runError = (e as Error).message;
@@ -652,7 +650,6 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
       });
     }
   } finally {
-    try { cm.close(); } catch { /* ignore */ }
     try { db.close(); } catch { /* ignore */ }
   }
 

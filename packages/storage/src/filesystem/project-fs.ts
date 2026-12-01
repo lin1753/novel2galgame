@@ -12,6 +12,7 @@ import type {
   FidelityReport,
   VisualPromptResult,
   ConsistencyReport,
+  WorldBible,
 } from "@novel2gal/core";
 import { DIR_NAMES, FILE_NAMES } from "@novel2gal/core";
 
@@ -289,6 +290,21 @@ export function readCharacterProfiles(
   projectId: string
 ): Record<string, any> | null {
   return readProjectJson<Record<string, any>>(dataDir, projectId, FILE_NAMES.characterProfiles);
+}
+
+export function writeWorldBible(
+  dataDir: string,
+  projectId: string,
+  bible: WorldBible
+): void {
+  writeProjectJson(dataDir, projectId, FILE_NAMES.worldBible, bible);
+}
+
+export function readWorldBible(
+  dataDir: string,
+  projectId: string
+): WorldBible | null {
+  return readProjectJson<WorldBible>(dataDir, projectId, FILE_NAMES.worldBible);
 }
 
 // --- Typed convenience readers ---

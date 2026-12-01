@@ -5,6 +5,10 @@ import {
   runVNMappingAgent,
   runFidelityReviewAgent,
   runVisualPromptAgent,
+  isLocalSftAgent,
+  runLocalSftNarrative,
+  runLocalSftAttribution,
+  runLocalSftSegmentation,
 } from "@novel2gal/agents";
 import { extractCharactersFromUnits } from "@novel2gal/core";
 import type { AgentResult } from "@novel2gal/agents";
@@ -172,15 +176,20 @@ export async function runNarrativeStage(
   assertNotAborted(ctx);
   ctx.onProgress?.("narrative_parsing", `Parsing chapter ${input.chapterTitle}`);
 
-  const result = await runNarrativeParsingAgent(
-    { chapterId: input.chapterId, chapterTitle: input.chapterTitle, chapterText: input.chapterText },
-    stageInstrument(agent, ctx),
-    agent.model,
-  );
+  const instrumented = stageInstrument(agent, ctx);
+  const result = isLocalSftAgent(agent.model, agent.provider.name)
+    ? await runLocalSftNarrative(
+        { chapterId: input.chapterId, chapterTitle: input.chapterTitle, chapterText: input.chapterText },
+        instrumented,
+        agent.model,
+      )
+    : await runNarrativeParsingAgent(
+        { chapterId: input.chapterId, chapterTitle: input.chapterTitle, chapterText: input.chapterText },
+        instrumented,
+        agent.model,
+      );
   if (!result.success || !result.data) throw agentFailureToError(result);
   const out = parseStageOutput("narrative_parsing", narrativeOutputSchema, result.data, ctx);
-  // S11a: explicit passthrough — the agent marks its own L0 fallback.
-  // No heuristic re-inference (old detector → degraded-detectors.test.ts).
   if (result.degraded) {
     out.degraded = result.degraded;
     out.degradedReason = result.fallbackReason;
@@ -198,42 +207,32 @@ export async function runAttributionStage(
   ctx.onProgress?.("attribution", `Attributing ${input.units.length} units`);
 
   try {
-    const result = await runAttributionAgent(
-      {
-        chapterId: input.chapterId,
-        units: input.units as any,
-        characterKnowledge: input.characterKnowledge,
-        knownCharacters: input.knownCharacters as any,
-        ...(input.maxInvalidAttributionRate !== undefined
-          ? { maxInvalidAttributionRate: input.maxInvalidAttributionRate }
-          : {}),
-      },
-      stageInstrument(agent, ctx),
-      agent.model,
-    );
+    const instrumented = stageInstrument(agent, ctx);
+    const attrInput = {
+      chapterId: input.chapterId,
+      units: input.units as any,
+      characterKnowledge: input.characterKnowledge,
+      knownCharacters: input.knownCharacters as any,
+      ...(input.maxInvalidAttributionRate !== undefined
+        ? { maxInvalidAttributionRate: input.maxInvalidAttributionRate }
+        : {}),
+    };
+    const result = isLocalSftAgent(agent.model, agent.provider.name)
+      ? await runLocalSftAttribution(attrInput, instrumented, agent.model)
+      : await runAttributionAgent(attrInput, instrumented, agent.model);
     if (!result.success || !result.data) {
-      // Quality-threshold failure: the agent attaches the offending raw units
-      // on rawOutput (never in the message) — propagate so the catch below
-      // can dump them.
       const err = agentFailureToError(result);
       if (result.rawOutput !== undefined) {
         (err as { rawOutput?: unknown }).rawOutput = result.rawOutput;
       }
       throw err;
     }
-    // Zod crash → shared enhancement: evidence dump + issue paths inline (the
-    // ch1 lesson: a 150-char truncation hid the failing field). Stage output
-    // stays the single throw site; full detail travels in the message while
-    // SSE/DB slicing happens at the API boundary.
     const out = parseStageOutput("attribution", attributionOutputSchema, result.data, ctx);
 
-    // Post-process parity: extract characters from units when LLM returned none
     if (extractCharactersFromUnits(out as any, input.knownCharacters as any)) {
       ctx.onProgress?.("attribution", `Post-processed ${out.characters.length} characters from units`);
     }
 
-    // Degradation: explicit passthrough of the agent's own L0 marker
-    // (old all-pass-through heuristic → degraded-detectors.test.ts).
     if (result.degraded) {
       out.degraded = result.degraded;
       out.degradedReason = result.fallbackReason;
@@ -242,8 +241,6 @@ export async function runAttributionStage(
     return out;
   } catch (err) {
     if (isAbort(err, ctx)) throw err;
-    // W2: threshold/quality failures carry rawOutput — dump it (parse
-    // failures already dumped inside parseStageOutput and carry evidencePath).
     dumpAgentRawOutput(err, "attribution", ctx);
     throw err;
   }
@@ -258,16 +255,14 @@ export async function runSegmentationStage(
   assertNotAborted(ctx);
   ctx.onProgress?.("scene_segmentation", `Segmenting ${input.units.length} units`);
 
-  const result = await runSceneSegmentationAgent(
-    { chapterId: input.chapterId, units: input.units as any, sceneHints: input.sceneHints },
-    stageInstrument(agent, ctx),
-    agent.model,
-  );
+  const instrumented = stageInstrument(agent, ctx);
+  const segInput = { chapterId: input.chapterId, units: input.units as any, sceneHints: input.sceneHints };
+  const result = isLocalSftAgent(agent.model, agent.provider.name)
+    ? await runLocalSftSegmentation(segInput, instrumented, agent.model)
+    : await runSceneSegmentationAgent(segInput, instrumented, agent.model);
   if (!result.success || !result.data) throw agentFailureToError(result);
   const out = parseStageOutput("scene_segmentation", segmentationOutputSchema, result.data, ctx);
 
-  // Degradation: explicit passthrough of the agent's own L0 marker
-  // (old confidence-plus-summary-text heuristic → degraded-detectors.test.ts).
   if (result.degraded) {
     out.degraded = result.degraded;
     out.degradedReason = result.fallbackReason;

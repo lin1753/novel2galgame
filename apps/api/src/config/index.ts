@@ -388,7 +388,7 @@ export function createLLMProviderForSlot(
     apiKey: apiKey || "not-needed",
     baseUrl: connection.baseUrl || "https://api.openai.com/v1",
     defaultModel: effectiveModel,
-    name: connection.name,
+    name: connection.providerKind === "local-sft" ? `local-sft:${connection.id}` : connection.name,
   });
 
   return { provider, model: effectiveModel, connection };

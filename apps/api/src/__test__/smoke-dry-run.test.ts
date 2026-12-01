@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { CheckpointManager } from "@novel2gal/pipeline";
 import { readCharacterProfiles } from "@novel2gal/storage";
 import {
   chapterIdFor,
@@ -79,7 +78,6 @@ function makeProvider(): ScriptedProvider {
 
 beforeAll(() => {
   dataDir = makeTempDataDir("smoke-dry-test-");
-  new CheckpointManager({ dir: path.join(dataDir, "config") }).close();
   chapterId = setupDryRunProject(dataDir, PROJECT_ID, CHAPTER_INDEX, FIXTURE_CHAPTER.chapterTitle);
 });
 

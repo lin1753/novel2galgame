@@ -1,26 +1,26 @@
 {
   "narrative_parsing": {
-    "stageVersion": 1,
-    "sourceHash": "728ea343b307539a7b25c250e5b62b690d503e99ca0bbd5cd211e7541d2baab8"
+    "stageVersion": 2,
+    "sourceHash": "5a226889a997b00e63347c72cc2bcaee6494b5e30eb9ea644a7dc9e076b479f2"
   },
   "attribution": {
-    "stageVersion": 2,
-    "sourceHash": "df7bd9eab1bdf472fb11a4e360f08a66798fdf47e7d9e39a69c879d60948f94a"
+    "stageVersion": 3,
+    "sourceHash": "d12b26b2cc60d5ac4eb1e84ec2bfaf594abbccfa8801abff8c215b91f924db59"
   },
   "scene_segmentation": {
-    "stageVersion": 1,
-    "sourceHash": "517beae5caa23e23dfd0eb052ed3afa16165d9579192f290570db223431d9bf7"
+    "stageVersion": 2,
+    "sourceHash": "3e2d47a577742aa8094d050c9f4759394d381e2493aba86922876312e4df57d8"
   },
   "vn_mapping": {
-    "stageVersion": 1,
-    "sourceHash": "ed0c169228587a1d421f62634f1846e218980af56e1b2c5ebde0d0eeadec8df9"
+    "stageVersion": 2,
+    "sourceHash": "40bac27c72b2e62da6550264607198e24549c86cc950758f739b373cd4258b04"
   },
   "fidelity_review": {
-    "stageVersion": 1,
-    "sourceHash": "b0f5720b26cf5cb879d16366d3e9dd7fb40f26f3455f9acf872a432ff6d2a84c"
+    "stageVersion": 2,
+    "sourceHash": "f8014a6433362d6b7c6e2c9ff2068a1bdf6e52c932b1ee0ad0e83cbdff66c674"
   },
   "visual_prompt": {
-    "stageVersion": 1,
-    "sourceHash": "04965d37dc6c53df224fde426a8d375039d5e5ddafcfd232736f2ed1df6ab60e"
+    "stageVersion": 2,
+    "sourceHash": "4a2d2e07a591a5c2d6877d34921666d433deec68a7aee8e4b7c0498fbef43f05"
   }
 }

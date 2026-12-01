@@ -15,7 +15,7 @@ import { VisualPromptPage } from '@/pages/VisualPromptPage'
 import { EditorPage } from '@/pages/EditorPage'
 import { DirectorStudioPage } from '@/pages/DirectorStudioPage'
 import { AssetsPage } from '@/pages/AssetsPage'
-import { RagInspectorPage } from '@/pages/RagInspectorPage'
+import { WorldBiblePage } from '@/pages/WorldBiblePage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,7 +38,7 @@ export function App() {
             <Route path="/projects/:projectId" element={<ProjectLayout />}>
               {/* Primary 5-Step Creator Workbench Routes */}
               <Route path="overview" element={<ProjectOverviewPage />} />
-              <Route path="bible" element={<RagInspectorPage />} />
+              <Route path="bible" element={<WorldBiblePage />} />
               <Route path="director" element={<DirectorStudioPage />} />
               <Route path="director/:sceneId" element={<DirectorStudioPage />} />
               <Route path="art" element={<AssetsPage />} />
@@ -52,7 +52,7 @@ export function App() {
               <Route path="script" element={<VNScriptPage />} />
               <Route path="script/:sceneId" element={<VNScriptPage />} />
               <Route path="prompts" element={<VisualPromptPage />} />
-              <Route path="rag" element={<RagInspectorPage />} />
+              <Route path="rag" element={<WorldBiblePage />} />
               <Route path="editor" element={<EditorPage />} />
               <Route path="editor/:sceneId" element={<EditorPage />} />
               <Route path="assets" element={<AssetsPage />} />

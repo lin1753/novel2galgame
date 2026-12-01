@@ -9,8 +9,11 @@ export type SceneBoundaryReason =
 export interface SceneSummary {
   shortSummary: string;
   locationHint?: string;
+  locationId?: string;
   timeHint?: string;
+  timeOfDay?: "day" | "sunset" | "night";
   moodHint?: string;
+  mood?: string;
 }
 
 export interface Scene {

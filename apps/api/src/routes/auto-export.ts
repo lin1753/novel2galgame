@@ -27,7 +27,9 @@ import {
   writeProjectState,
   writeChapterSource,
   initProjectDirs,
+  readWorldBible,
 } from "@novel2gal/storage";
+import { runAndPersistWorldBible } from "../services/world-bible-service.js";
 import type { LLMProvider } from "@novel2gal/providers";
 import { PipelineTaskQueue } from "../task-queue/index.js";
 import type { QueueChapter } from "../task-queue/index.js";
@@ -169,6 +171,27 @@ async function processAutoExport(
       console.warn(`[AutoExport] No chapters found for project ${projectId}`);
       emit("pipeline", "failed", "No chapters available to process");
       return;
+    }
+
+    // Step 1.5: Pass 0 WorldBible v2.0 (if not yet generated)
+    if (!readWorldBible(config.dataDir, projectId)) {
+      emit("world_bible", "running", "Pass 0: 全书选角与世界观圣经建档中...");
+      try {
+        const wbRes = await runAndPersistWorldBible({
+          dataDir: config.dataDir,
+          project,
+          chapterRepo,
+          provider,
+          model,
+        });
+        emit(
+          "world_bible",
+          "completed",
+          `WorldBible 建档完成 (${Object.keys(wbRes.worldBible.characters).length} 角色, ${Object.keys(wbRes.worldBible.locations).length} 地点)`,
+        );
+      } catch (wbErr) {
+        emit("world_bible", "warning", `WorldBible skipped: ${wbErr instanceof Error ? wbErr.message : String(wbErr)}`);
+      }
     }
 
     // Step 2: Build queue chapters

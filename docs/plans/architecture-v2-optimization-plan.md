@@ -396,9 +396,9 @@ export interface WorldBible {
 ### Phase 2：编排瘦身 + Pass 0 全书设定圣经 + 冻结本地 SFT/LoRA 复活
 - **涉及包**：`packages/pipeline`、`packages/storage`、`packages/rag`（退场重构）、`packages/agents`、`apps/api`、`apps/workbench`、`scripts/serve-sft.py`
 - **关键任务**：
-  - [ ] **2.1 轻量纯 TS 编排与去 ChromaDB**：实现 `chapter-runner.ts` 复用 `stages/` 缓存与超时控制，清理 `@langchain/langgraph*`、`checkpoints.db` 与 Docker ChromaDB 依赖。
-  - [ ] **2.2 Pass 0 全书选角与世界观工作区**：定义 `WorldBible` v2.0 Zod Schema，落地 0 Token 共现统计 + `runBookCastingStage`；落地后端读写接口与前端“角色与世界观”页（支持人设/别名/服装 Tag/地点母表人工审核与锁定）。
-  - [ ] **2.3 本地冻结 LoRA 满血适配**：升级 `scripts/serve-sft.py` 启动时预加载 `narrative` / `attribution` / `scene` 3 个 Adapter 常驻并支持 `<1ms` 热切换；在 `packages/agents/src/local-sft/` 逐字实现训练同款 Prompt 与预处理格式；修复 `PipelineTaskQueue` 漏传模型槽位问题。
+  - [x] **2.1 轻量纯 TS 编排与去 ChromaDB**：实现 `chapter-runner.ts` 复用 `stages/` 缓存与超时控制，清理 `@langchain/langgraph*`、`checkpoints.db` 与 Docker ChromaDB 依赖。
+  - [x] **2.2 Pass 0 全书选角与世界观工作区**：定义 `WorldBible` v2.0 Zod Schema，落地 0 Token 共现统计 + `runBookCastingStage`；落地后端读写接口与前端“角色与世界观”页（支持人设/别名/服装 Tag/地点母表人工审核与锁定）。
+  - [x] **2.3 本地冻结 LoRA 满血适配**：升级 `scripts/serve-sft.py` 启动时预加载 `narrative` / `attribution` / `scene` 3 个 Adapter 常驻并支持 `<1ms` 热切换；在 `packages/agents/src/local-sft/` 逐字实现训练同款 Prompt 与预处理格式；修复 `PipelineTaskQueue` 漏传模型槽位问题。
 - **Phase 2 验收门禁**：
   - 全书选角实跑验证同人异名正确合并（如第一章未具名角色与真名贯通），`cameo` 路人准确识别，地点表收敛在 8~25 个标准 ID；
   - 切换 `textFast` 至 `local-sft` 后实测日志确认成功路由到 `narrative` 与 `attribution` Adapter，无磁盘重载卡顿。

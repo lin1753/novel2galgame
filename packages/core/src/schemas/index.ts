@@ -8,3 +8,4 @@ export * from "./fidelity.js";
 export * from "./visual-prompt.js";
 export * from "./consistency.js";
 export * from "./task.js";
+export * from "./world-bible.js";
