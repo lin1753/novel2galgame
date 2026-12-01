@@ -44,7 +44,22 @@ const STOP_NAMES = new Set([
 
 const ROLE_NOUNS_RE = /(女孩|男孩|女人|男人|女生|男生|少女|少年|服务员|店员|医生|护士|老师|老板|司机|秘书|助理|房东|阿姨|大叔|青年|老人)/g;
 
-const SPEECH_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s])([\u4e00-\u9fa5]{2,3})(?:(?:对着|向|朝|冲)[\u4e00-\u9fa5]{1,4})?(?:淡淡|轻轻|冷冷|低声|轻声|笑着|微笑|皱眉|抬头|低头|忍不住|沉默片刻|顿了顿|急忙|连忙|无奈|小声|冷笑|挑眉|转身)?(?:地)?(?:笑道|说道|问道|答道|喊道|叫道|嘀咕|喃喃|冷哼|接话|接过话|说|道|问|笑|叹|喊|叫)[道着了一：:，]/g;
+const SPEECH_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s])([\u4e00-\u9fa5]{2,3})(?:(?:对着|向|朝|冲)[\u4e00-\u9fa5]{1,4})?(?:淡淡|轻轻|冷冷|低声|轻声|笑着|微笑|皱眉|抬头|低头|忍不住|沉默片刻|顿了顿|急忙|连忙|无奈|小声|冷笑|挑眉|转身)?(?:地)?(?:大笑道|苦笑道|冷笑道|微笑道|摇头道|点头道|回答道|插嘴道|笑道|说道|问道|答道|喊道|叫道|奇道|骂道|怒道|喝道|叹道|接道|嘀咕|喃喃|冷哼|接话|接过话|说|道|问|笑|叹|喊|叫)[道着了一：:，]/g;
+
+/**
+ * Reject pronoun + preposition/verb fragments (e.g. "我对他", "我笑", "胖子奇")
+ * that are artifacts of Chinese speech-verb regex matching.
+ */
+export function isInvalidCharacterFragment(name: string): boolean {
+  const trimmed = name.trim();
+  if (trimmed.length < 2) return true;
+  if (/^[一二三四五六七八九十第这那每各某些]/.test(trimmed)) return true;
+  if (/^[我你他她它咱俺对向朝冲跟和与又再也便就却还已仍正刚先才都只没不把被给让]/.test(trimmed)) return true;
+  if (/[我你他她它]/.test(trimmed)) return true;
+  if (/(回答|摇头|点头|说道|笑道|问道|骂道|奇道|开口|看了|听了|对着|朝他|向我|对我|对他|向他|和我|和他)$/.test(trimmed)) return true;
+  if (trimmed.length === 3 && /[说问笑答喊叫骂叹奇道看望听想]$/.test(trimmed)) return true;
+  return false;
+}
 
 const APPEARANCE_LINE_RE = /(?:长发|短发|黑发|金发|银发|卷发|马尾|刘海|瞳|眸|眼|眉|高鼻梁|肤|身高|身材|体型|西装|衬衫|白衬衫|长裙|短裙|连衣裙|校服|外套|风衣|大衣|毛衣|礼服|长袍|古装|汉服)/;
 
@@ -109,8 +124,7 @@ export function prescanNovelForCasting(
     let m: RegExpExecArray | null;
     while ((m = SPEECH_NAME_RE.exec(text)) !== null) {
       const candidate = m[1]!;
-      if (STOP_NAMES.has(candidate) || candidate.length < 2) continue;
-      if (/^[一二三四五六七八九十第这那每各某些]/.test(candidate)) continue;
+      if (STOP_NAMES.has(candidate) || isInvalidCharacterFragment(candidate)) continue;
       touchChar(candidate, chIdx, true);
       chapterChars.add(candidate);
     }

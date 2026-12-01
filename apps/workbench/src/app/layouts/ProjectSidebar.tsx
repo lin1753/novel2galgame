@@ -22,7 +22,7 @@ export function ProjectSidebar() {
   const base = `/projects/${projectId}`
 
   return (
-    <aside className="w-56 border-r border-border/60 glass-subtle flex flex-col py-3 shrink-0">
+    <aside className="w-48 lg:w-52 border-r border-border/60 glass-subtle flex flex-col py-3 shrink-0">
       <div className="px-4 mb-3 flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-sakura animate-sparkle" />
         <span className="text-xs font-medium text-deep-purple/70 uppercase tracking-wider">创作工作台</span>

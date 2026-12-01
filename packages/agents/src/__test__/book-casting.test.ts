@@ -112,6 +112,61 @@ describe("Pass 0 BookCasting & WorldBible v2.0 (Phase 2.2)", () => {
     expect(promptText).toContain("cafe_interior | 街角咖啡馆");
   });
 
+  it("filters pronoun/verb fragments in prescan and guards against char_linxiao example leak", async () => {
+    const noisyChapters = [
+      {
+        chapterId: "p1_ch1",
+        title: "第1章 白纸人",
+        text: `胡八一看着墙上的照片，“这事儿有点蹊跷。”\n我对他说：“别胡思乱想。”\n我奇道：“怎么少了一张？”\n胖子奇道：“真邪门了！”\n我摇头道：“先看看再说。”`,
+      },
+    ];
+    const prescan = prescanNovelForCasting(noisyChapters);
+    const names = prescan.characterCandidates.map((c) => c.name);
+    expect(names).not.toContain("我对他");
+    expect(names).not.toContain("我奇");
+    expect(names).not.toContain("胖子奇");
+    expect(names).not.toContain("我摇头");
+
+    const leakyProvider: Partial<LLMProvider> = {
+      name: "mock-leaky",
+      chatJson: async () =>
+        ({
+          genre: "modern",
+          characters: [
+            {
+              characterId: "char_linxiao",
+              canonicalName: "胡八一",
+              aliases: ["我对他", "胡爷", "我笑"],
+              roleTier: "protagonist",
+              gender: "male",
+              ageGroup: "young_adult",
+              personaSummary: "摸金校尉传人",
+            },
+          ],
+          locations: [
+            {
+              locationId: "old_hall",
+              canonicalName: "老宅正厅",
+              supportedTimes: ["night"],
+              visualDescription: "dim traditional wooden hall",
+            },
+          ],
+        }) as any,
+    };
+
+    const res = await runBookCastingAgent(
+      { projectId: "p_leaky", title: "鬼吹灯", chapters: noisyChapters },
+      leakyProvider as LLMProvider,
+      "mock-model",
+    );
+    expect(res.success).toBe(true);
+    expect(res.data!.characters.char_linxiao).toBeUndefined();
+    const hu = Object.values(res.data!.characters).find((c) => c.canonicalName === "胡八一");
+    expect(hu).toBeDefined();
+    expect(hu!.characterId).not.toBe("char_linxiao");
+    expect(hu!.aliases).toEqual(["胡爷"]);
+  });
+
   it("falls back deterministically when LLM throws", async () => {
     const failingProvider: Partial<LLMProvider> = {
       name: "failing",

@@ -40,12 +40,6 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
   const existing = readManifest(projectDir);
   const manifest: AssetManifest = existing ?? createEmptyManifest();
 
-  const scenesDir = path.join(projectDir, "scenes");
-  if (!fs.existsSync(scenesDir)) {
-    if (!existing) writeManifest(projectDir, manifest);
-    return manifest;
-  }
-
   const characterPrompts = new Map<string, string>();
   const characterGenders = new Map<string, "female" | "male">();
   const charIdToName = new Map<string, string>();
@@ -56,6 +50,25 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
   if (fs.existsSync(worldBiblePath)) {
     try {
       const wb = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
+      for (const loc of Object.values<any>(wb?.locations ?? {})) {
+        if (!loc?.locationId) continue;
+        const safeLocId = sanitizeAssetId(loc.locationId);
+        if (!manifest.assets.background[loc.locationId]) {
+          manifest.assets.background[loc.locationId] = {
+            type: "background",
+            label: loc.canonicalName || loc.locationId,
+            file: `bg/${safeLocId}.png`,
+            status: fs.existsSync(path.join(projectDir, "assets", "images", "bg", `${safeLocId}.png`))
+              ? "generated"
+              : "placeholder",
+            ...(loc.visualDescription
+              ? {
+                  prompt: `2D anime visual novel background art, clean crisp architectural detail, ${loc.visualDescription}, no characters, panoramic framing.`,
+                }
+              : {}),
+          };
+        }
+      }
       for (const entry of Object.values<any>(wb?.characters ?? {})) {
         if (entry?.roleTier === "cameo" && entry?.characterId) {
           cameoIds.add(entry.characterId);
@@ -64,11 +77,11 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
         if (entry?.roleTier === "supporting" && entry?.characterId) {
           supportingIds.add(entry.characterId);
         }
-        if (entry?.characterId && entry?.visualSpec && !characterPrompts.has(entry.characterId)) {
-          characterPrompts.set(
-            entry.characterId,
-            `2D anime visual novel sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`,
-          );
+        const charPrompt = entry?.visualSpec
+          ? `2D anime visual novel sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`
+          : undefined;
+        if (entry?.characterId && charPrompt && !characterPrompts.has(entry.characterId)) {
+          characterPrompts.set(entry.characterId, charPrompt);
         }
         if (entry?.canonicalName && !charIdToName.has(entry.characterId)) {
           charIdToName.set(entry.characterId, entry.canonicalName);
@@ -76,8 +89,34 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
         if ((entry?.gender === "female" || entry?.gender === "male") && !characterGenders.has(entry.characterId)) {
           characterGenders.set(entry.characterId, entry.gender);
         }
+        if (entry?.characterId) {
+          const safeCid = sanitizeAssetId(entry.characterId);
+          if (!manifest.assets.character[entry.characterId]) {
+            manifest.assets.character[entry.characterId] = { characterId: entry.characterId, expressions: {} };
+          }
+          if (!manifest.assets.character[entry.characterId]!.expressions.neutral) {
+            const relFile = `char/${safeCid}/neutral.png`;
+            manifest.assets.character[entry.characterId]!.expressions.neutral = {
+              type: "character",
+              label: "neutral",
+              file: relFile,
+              expression: "neutral",
+              status: fs.existsSync(path.join(projectDir, "assets", "images", relFile))
+                ? "generated"
+                : "placeholder",
+              ...(entry.gender === "female" || entry.gender === "male" ? { gender: entry.gender } : {}),
+              ...(charPrompt ? { prompt: charPrompt } : {}),
+            };
+          }
+        }
       }
     } catch {}
+  }
+
+  const scenesDir = path.join(projectDir, "scenes");
+  if (!fs.existsSync(scenesDir)) {
+    writeManifest(projectDir, manifest);
+    return manifest;
   }
 
   // Load global locked character profiles first if present

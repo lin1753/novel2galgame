@@ -234,7 +234,7 @@ export function DirectorStudioPage() {
   return (
     <div className="h-full -m-6 flex flex-col">
       {/* Toolbar */}
-      <div className="h-12 border-b border-border bg-card flex items-center px-4 gap-3 shrink-0">
+      <div className="min-h-12 border-b border-border bg-card flex flex-wrap items-center px-4 py-1.5 gap-2 md:gap-3 shrink-0">
         <div className="flex items-center gap-2">
           <Clapperboard className="w-4 h-4 text-sakura" />
           <span className="font-semibold text-deep-purple text-sm">剧本导演台</span>
@@ -264,9 +264,13 @@ export function DirectorStudioPage() {
           </button>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 shrink-0">
           <button
-            onClick={() => setShowSourcePanel((v) => !v)}
+            onClick={() => {
+              const next = !showSourcePanel
+              setShowSourcePanel(next)
+              if (next) setDiagnosticOpen(false)
+            }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               showSourcePanel
                 ? 'bg-amber-500/15 border-amber-400/50 text-deep-purple font-medium'
@@ -278,7 +282,11 @@ export function DirectorStudioPage() {
           </button>
 
           <button
-            onClick={() => setDiagnosticOpen(!diagnosticOpen)}
+            onClick={() => {
+              const next = !diagnosticOpen
+              setDiagnosticOpen(next)
+              if (next) setShowSourcePanel(false)
+            }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               diagnosticOpen
                 ? 'bg-sakura/20 border-sakura/40 text-deep-purple font-medium'
@@ -320,7 +328,7 @@ export function DirectorStudioPage() {
           <button
             onClick={() => saveMutation.mutate()}
             disabled={!isDirty || !selectedSceneId || saveMutation.isPending}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-sakura to-lavender text-white rounded-lg text-sm font-medium disabled:opacity-45 hover:shadow-md transition-all"
+            className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-lg text-sm font-medium disabled:opacity-45 hover:shadow-md transition-all cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             {saveMutation.isPending ? '保存中...' : isDirty ? '保存*' : '已保存'}
@@ -329,9 +337,9 @@ export function DirectorStudioPage() {
       </div>
 
       {/* Main 3-column Director Workspace */}
-      <div className="flex-1 flex min-h-0 relative">
+      <div className="flex-1 flex min-h-0 relative overflow-hidden">
         {/* Left: Chapter & Scene Tree */}
-        <aside className="w-60 border-r border-border bg-sidebar/50 overflow-y-auto shrink-0 p-3 space-y-1.5">
+        <aside className="w-48 xl:w-56 border-r border-border bg-sidebar/50 overflow-y-auto shrink-0 p-2.5 space-y-1.5">
           <p className="text-[11px] font-semibold text-muted-foreground px-2 mb-2">
             章节与场景 ({chapters?.length ?? 0})
           </p>
@@ -396,7 +404,7 @@ export function DirectorStudioPage() {
         </aside>
 
         {/* Center: Live Stage Preview (Top) + Step Timeline (Bottom) */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-[300px] min-h-0">
           {!selectedSceneId ? (
             <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
               请选择一个场景进入导演编辑
@@ -429,7 +437,7 @@ export function DirectorStudioPage() {
         </div>
 
         {/* Right: Complete IR v1.2 Properties Panel */}
-        <div className="w-80 border-l border-border shrink-0 bg-card/50">
+        <div className="w-64 xl:w-72 border-l border-border shrink-0 bg-card/50">
           <PropertiesPanel
             step={steps[selectedIndex]}
             stepIndex={selectedIndex}
@@ -438,15 +446,20 @@ export function DirectorStudioPage() {
           />
         </div>
 
-        {/* Source Text Comparison Drawer / Column */}
+        {/* Source Text Comparison Overlay Drawer */}
         {showSourcePanel && (
-          <div className="w-80 border-l border-border shrink-0 bg-card flex flex-col">
+          <div className="absolute right-0 top-0 bottom-0 w-80 lg:w-96 bg-card border-l border-border shadow-2xl z-30 flex flex-col">
             <div className="px-3 py-2 border-b border-border flex items-center justify-between">
               <span className="text-xs font-semibold text-deep-purple flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-                原文单元对照
+                原文单元对照 ({narrativeResult?.units.length ?? 0})
               </span>
-              <button onClick={() => setShowSourcePanel(false)} className="p-1 rounded hover:bg-muted">
+              <button
+                onClick={() => setShowSourcePanel(false)}
+                aria-label="关闭原文对照抽屉"
+                title="关闭"
+                className="p-1 rounded hover:bg-muted cursor-pointer"
+              >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -480,12 +493,14 @@ export function DirectorStudioPage() {
 
         {/* Collapsible Diagnostic Drawer */}
         {diagnosticOpen && (
-          <div className="absolute right-0 top-0 bottom-0 w-96 bg-card border-l border-border shadow-2xl z-40 flex flex-col">
+          <div className="absolute right-0 top-0 bottom-0 w-80 lg:w-96 bg-card border-l border-border shadow-2xl z-40 flex flex-col">
             <div className="px-4 py-3 border-b border-border flex items-center justify-between">
               <span className="text-sm font-semibold text-deep-purple">高级算法诊断</span>
               <button
                 onClick={() => setDiagnosticOpen(false)}
-                className="p-1 rounded-lg hover:bg-muted"
+                aria-label="关闭算法诊断抽屉"
+                title="关闭"
+                className="p-1 rounded-lg hover:bg-muted cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -505,13 +520,71 @@ export function DirectorStudioPage() {
                 </button>
               ))}
             </div>
-            <div className="flex-1 overflow-auto p-3 text-xs font-mono whitespace-pre-wrap break-words">
-              {diagTab === 'fidelity' &&
-                JSON.stringify(fidelityReport ?? { hint: '暂无忠实度报告' }, null, 2)}
-              {diagTab === 'narrative' &&
-                JSON.stringify(narrativeResult ?? { hint: '暂无叙事解析数据' }, null, 2)}
-              {diagTab === 'attribution' &&
-                JSON.stringify(attributionResult ?? { hint: '暂无归因数据' }, null, 2)}
+            <div className="flex-1 overflow-auto p-3 space-y-3 text-xs">
+              {diagTab === 'fidelity' && (
+                <div className="space-y-2">
+                  {fidelityReport ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
+                        <div className="text-[10px] text-muted-foreground">对白保留率</div>
+                        <div className="text-sm font-semibold text-deep-purple">
+                          {typeof (fidelityReport as any).dialogueRetention === 'number'
+                            ? `${Math.round((fidelityReport as any).dialogueRetention * 100)}%`
+                            : '已校验'}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
+                        <div className="text-[10px] text-muted-foreground">新增文本比例</div>
+                        <div className="text-sm font-semibold text-deep-purple">
+                          {typeof (fidelityReport as any).addedTextRatio === 'number'
+                            ? `${Math.round((fidelityReport as any).addedTextRatio * 100)}%`
+                            : '已校验'}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">当前场景暂无忠实度报告</p>
+                  )}
+                  <details className="rounded-xl border border-border bg-muted/30 p-2">
+                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
+                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
+                      {JSON.stringify(fidelityReport ?? { hint: '暂无忠实度报告' }, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              )}
+
+              {diagTab === 'narrative' && (
+                <div className="space-y-2">
+                  <div className="p-2.5 rounded-xl bg-muted/60 border border-border flex items-center justify-between">
+                    <span className="text-muted-foreground">本章叙事单元总数</span>
+                    <span className="font-semibold text-deep-purple">{narrativeResult?.units.length ?? 0}</span>
+                  </div>
+                  <details className="rounded-xl border border-border bg-muted/30 p-2">
+                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
+                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
+                      {JSON.stringify(narrativeResult ?? { hint: '暂无叙事解析数据' }, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              )}
+
+              {diagTab === 'attribution' && (
+                <div className="space-y-2">
+                  <div className="p-2.5 rounded-xl bg-muted/60 border border-border flex items-center justify-between">
+                    <span className="text-muted-foreground">本章角色数 / 归因单元</span>
+                    <span className="font-semibold text-deep-purple">
+                      {(attributionResult as any)?.characters?.length ?? 0} 角色 / {attributionResult?.units.length ?? 0} 单元
+                    </span>
+                  </div>
+                  <details className="rounded-xl border border-border bg-muted/30 p-2">
+                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
+                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
+                      {JSON.stringify(attributionResult ?? { hint: '暂无归因数据' }, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              )}
             </div>
           </div>
         )}

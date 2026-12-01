@@ -1,4 +1,11 @@
-import type { Scene, SegmentationResult, AttributedNarrativeUnit, WorldBible, TimeOfDay } from "@novel2gal/core";
+import type {
+  Scene,
+  SceneBoundaryReason,
+  SegmentationResult,
+  AttributedNarrativeUnit,
+  WorldBible,
+  TimeOfDay,
+} from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
 import { sanitizeForPrompt } from "../shared/normalize.js";
@@ -16,8 +23,9 @@ export const SYSTEM_PROMPT = `你是一个中文小说场景分割专家。你�
 【核心协议：仅输出连续下标区间 + 标准地点 ID，禁止回抄正文或编造 unitId】
 1. 必须优先从给定的 WorldBible 标准地点表中选择 locationId；
 2. 标注时段 timeOfDay ("day" | "sunset" | "night") 与情绪氛围 mood ("daily" | "warm" | "romantic" | "tense" | "sad" | "mysterious")；
-3. 除片尾/转折特写外，每个场景一般包含 6~35 个连续叙事单元，严禁把 1~2 个单元切成碎片；
-4. 所有区间 [startIndex, endIndex] 必须连续且完整覆盖 0 .. (N-1)。
+3. boundaryReason 只能从以下 6 个枚举值中择一填写: "location_change" | "time_change" | "event_shift" | "focus_shift" | "flashback_shift" | "unknown"；
+4. 除片尾/转折特写外，每个场景一般包含 6~35 个连续叙事单元，严禁把 1~2 个单元切成碎片；
+5. 所有区间 [startIndex, endIndex] 必须连续且完整覆盖 0 .. (N-1)。
 
 输出 JSON 格式:
 {
@@ -35,6 +43,29 @@ export const SYSTEM_PROMPT = `你是一个中文小说场景分割专家。你�
 }`;
 
 const VALID_TIMES = new Set<TimeOfDay>(["day", "sunset", "night"]);
+const VALID_BOUNDARY_REASONS = new Set<SceneBoundaryReason>([
+  "location_change",
+  "time_change",
+  "event_shift",
+  "focus_shift",
+  "flashback_shift",
+  "unknown",
+]);
+
+export function normalizeBoundaryReason(raw: unknown): SceneBoundaryReason {
+  if (typeof raw !== "string") return "event_shift";
+  const trimmed = raw.trim();
+  if (VALID_BOUNDARY_REASONS.has(trimmed as SceneBoundaryReason)) {
+    return trimmed as SceneBoundaryReason;
+  }
+  const lower = trimmed.toLowerCase();
+  if (/flashback|memory|recall|past|回忆|倒叙/.test(lower)) return "flashback_shift";
+  if (/location|place|setting|room|area|move|地点|场景转换/.test(lower)) return "location_change";
+  if (/time|day|night|morning|evening|later|hour|next|时段|时间/.test(lower)) return "time_change";
+  if (/focus|pov|character|perspective|视角|焦点/.test(lower)) return "focus_shift";
+  if (/event|plot|action|opening|conclusion|end|start|conflict|turn|事件|情节/.test(lower)) return "event_shift";
+  return "unknown";
+}
 const WINDOW_CHARS_BUDGET = 2500;
 
 export async function runSceneSegmentationAgent(
@@ -138,7 +169,7 @@ ${unitsText}
               unitIds,
               startUnitId: unitIds[0]!,
               endUnitId: unitIds[unitIds.length - 1]!,
-              boundaryReason: item.boundaryReason ?? "event_shift",
+              boundaryReason: normalizeBoundaryReason(item.boundaryReason),
               summary: {
                 shortSummary: String(item.shortSummary ?? `场景 ${finalScenes.length + 1}`),
                 locationHint: matchedLoc?.canonicalName ?? locId ?? item.locationHint,
@@ -153,6 +184,7 @@ ${unitsText}
           // Legacy unitIds protocol compatibility
           for (const scene of rawScenes as Scene[]) {
             scene.chapterId = chapterId;
+            scene.boundaryReason = normalizeBoundaryReason((scene as any).boundaryReason);
             if (Array.isArray(scene.unitIds)) {
               scene.unitIds = scene.unitIds.filter((id) => validUnitIds.has(id));
               if (scene.unitIds.length > 0) {

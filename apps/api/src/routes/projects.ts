@@ -554,6 +554,8 @@ export function createProjectRoutes(
       .enqueue([{ chapterId: cid, index: chapter.index, title: chapter.title }])
       .then(() => {
         if (queue.successCount > 0) {
+          db.prepare("UPDATE pipeline_runs SET status=?, finished_at=? WHERE run_id=?")
+            .run("succeeded", now(), runId);
           broadcastProgress({ projectId: pid, chapterId: cid, stage: "completed", status: "completed" });
         } else {
           // W2 truncation fix (ch1 lesson): pipeline_runs.error_message is
@@ -603,9 +605,50 @@ export function createProjectRoutes(
     res.json(rows);
   });
 
-  // GET /projects/:id/tasks - List tasks
+  // GET /projects/:id/tasks - List tasks (merges fine-grained tasks + chapter pipeline_runs)
   router.get("/:id/tasks", (req: Request, res: Response) => {
-    res.json(taskRepo.listByProject(param(req, "id")));
+    const projectId = param(req, "id");
+    const taskRows = taskRepo.listByProject(projectId);
+    const runRows = db
+      .prepare(
+        `SELECT run_id, project_id, chapter_id, status, started_at, finished_at, error_message
+         FROM pipeline_runs WHERE project_id = ? ORDER BY started_at DESC`,
+      )
+      .all(projectId) as Array<{
+      run_id: string;
+      project_id: string;
+      chapter_id: string | null;
+      status: string;
+      started_at: string | null;
+      finished_at: string | null;
+      error_message: string | null;
+    }>;
+
+    const seen = new Set(taskRows.map((t) => t.taskId));
+    const merged = [...taskRows];
+    for (const row of runRows) {
+      if (seen.has(row.run_id)) continue;
+      const mappedStatus =
+        row.status === "completed" || row.status === "succeeded"
+          ? "succeeded"
+          : row.status === "crashed" || row.status === "failed"
+            ? "failed"
+            : row.status === "cancelled"
+              ? "cancelled"
+              : "running";
+      merged.push({
+        taskId: row.run_id,
+        projectId: row.project_id,
+        chapterId: row.chapter_id ?? undefined,
+        type: "chapter_pipeline" as any,
+        status: mappedStatus as any,
+        startedAt: row.started_at ?? undefined,
+        finishedAt: row.finished_at ?? undefined,
+        errorMessage: row.error_message ?? undefined,
+      });
+    }
+    merged.sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
+    res.json(merged);
   });
 
   // POST /projects/:id/consistency/run - Run Consistency Review

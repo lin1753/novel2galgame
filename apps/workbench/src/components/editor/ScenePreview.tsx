@@ -1,7 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { PlayerController } from '@novel2gal/runtime'
 import type { VNScript, VNStep } from '@novel2gal/core'
-import { VNStageCanvas, type StageCharacterState, type StageTextDisplay } from '@/components/stage/VNStageCanvas'
+import {
+  VNStageCanvas,
+  sanitizeAssetId,
+  type StageCharacterState,
+  type StageTextDisplay,
+} from '@/components/stage/VNStageCanvas'
+import { assetService } from '@/services/assets'
+import { queryKeys } from '@/lib/queryKeys'
 
 interface ScenePreviewProps {
   projectId: string
@@ -17,6 +25,34 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
   const [characters, setCharacters] = useState<Map<string, StageCharacterState>>(new Map())
   const [textDisplay, setTextDisplay] = useState<StageTextDisplay | null>(null)
   const [cameraEffect, setCameraEffect] = useState<string | null>(null)
+
+  const { data: assets } = useQuery({
+    queryKey: queryKeys.assets(projectId),
+    queryFn: () => assetService.list(projectId),
+    enabled: !!projectId,
+    staleTime: 15_000,
+  })
+
+  const availableAssets = useMemo(() => {
+    const backgrounds = new Set<string>()
+    const characters = new Map<string, Set<string>>()
+    if (!assets) return { backgrounds, characters }
+    for (const bg of assets.backgrounds) {
+      if (bg.status === 'generated' || bg.status === 'manual') {
+        backgrounds.add(sanitizeAssetId(bg.id))
+      }
+    }
+    for (const ch of assets.characters) {
+      const exprs = new Set<string>()
+      for (const ex of ch.expressions) {
+        if (ex.status === 'generated' || ex.status === 'manual') {
+          exprs.add(sanitizeAssetId(ex.expression))
+        }
+      }
+      if (exprs.size > 0) characters.set(sanitizeAssetId(ch.id), exprs)
+    }
+    return { backgrounds, characters }
+  }, [assets])
 
   useEffect(() => {
     if (steps.length === 0) {
@@ -109,18 +145,21 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
           步骤 {steps.length > 0 ? currentIndex + 1 : 0}/{steps.length}
         </span>
       </div>
-      <div className="p-3 bg-muted/30">
-        <VNStageCanvas
-          projectId={projectId}
-          bgId={bgId}
-          bgLabel={bgLabel}
-          timeOfDay={timeOfDay}
-          atmosphere={atmosphere}
-          characters={characters}
-          textDisplay={textDisplay}
-          cameraEffect={cameraEffect}
-          compact
-        />
+      <div className="p-3 bg-muted/30 flex justify-center">
+        <div className="w-full max-w-lg">
+          <VNStageCanvas
+            projectId={projectId}
+            bgId={bgId}
+            bgLabel={bgLabel}
+            timeOfDay={timeOfDay}
+            atmosphere={atmosphere}
+            characters={characters}
+            textDisplay={textDisplay}
+            cameraEffect={cameraEffect}
+            availableAssets={availableAssets}
+            compact
+          />
+        </div>
       </div>
     </div>
   )

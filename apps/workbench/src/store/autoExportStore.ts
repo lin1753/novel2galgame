@@ -123,7 +123,16 @@ class AutoExportStore {
         const hasActive = Array.from(chapters.values()).some(
           (c) => c.status === 'running' || c.status === 'queued' || c.status === 'retry_scheduled',
         )
-        const running = isComplete ? false : prev.running || event.status === 'progress' || hasActive
+        const isTerminalChapterEvent = Boolean(
+          chapterId && (event.status === 'completed' || event.status === 'failed' || event.status === 'cancelled'),
+        )
+        const running = isComplete
+          ? false
+          : event.status === 'progress' || hasActive
+            ? true
+            : isTerminalChapterEvent && chapters.size > 0 && !hasActive
+              ? false
+              : prev.running
 
         return {
           chapters,
@@ -194,7 +203,11 @@ class AutoExportStore {
       if (this.eventSource.url.includes(projectId)) return
       this.eventSource.close()
     }
-    this.update(() => ({ projectId }))
+    this.update((prev) =>
+      prev.projectId !== projectId
+        ? { projectId, running: false, chapters: new Map(), exportOutput: undefined }
+        : { projectId },
+    )
 
     const es = new EventSource(`/api/projects/${projectId}/progress`)
     this.eventSource = es

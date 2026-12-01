@@ -17,6 +17,7 @@ import {
   Loader2,
   RotateCcw,
   RefreshCw,
+  BookOpen,
 } from 'lucide-react'
 import { useProject, useRunStructure } from '@/hooks/useProjects'
 import { useChapters } from '@/hooks/useChapters'
@@ -24,6 +25,7 @@ import { useAutoExport } from '@/hooks/useAutoExport'
 import type { ChapterProgress } from '@/store/autoExportStore'
 import { projectService } from '@/services/projects'
 import { configService } from '@/services/config'
+import { worldBibleApi } from '@/services/worldBible'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
@@ -37,6 +39,11 @@ export function ProjectOverviewPage() {
     queryKey: queryKeys.configV2,
     queryFn: configService.getV2,
     staleTime: 30_000,
+  })
+  const { data: bibleRes } = useQuery({
+    queryKey: queryKeys.worldBible(projectId!),
+    queryFn: () => worldBibleApi.get(projectId!),
+    enabled: !!projectId,
   })
   const runStructure = useRunStructure(projectId!)
 
@@ -138,18 +145,20 @@ export function ProjectOverviewPage() {
   const failedChapters = chapters?.filter((c) => c.status === 'failed' || c.status === 'crashed') ?? []
   const readyChapters = chapters?.filter((c) => c.status === 'chapter_ready') ?? []
 
-  // Wizard progress steps
+  // Wizard progress steps (aligned 1:1 with the 5-step sidebar)
   const step1Done = project.totalChapters > 0
-  const step2Done = readyChapters.length > 0
-  const step3Done = readyChapters.length === project.totalChapters && project.totalChapters > 0
-  const step4Done = project.status === 'completed' || Boolean(exportOutput?.outputPath)
+  const bibleExists = Boolean(bibleRes?.exists && bibleRes?.worldBible)
+  const step2Done = Boolean(bibleRes?.worldBible?.lockedByUser || readyChapters.length > 0)
+  const step3Done = readyChapters.length > 0
+  const step4Done = readyChapters.length === project.totalChapters && project.totalChapters > 0
+  const step5Done = project.status === 'completed' || Boolean(exportOutput?.outputPath)
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-deep-purple flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-sakura" />
+            <Sparkles className="w-5 h-5 text-primary" />
             {project.title}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">源文件: {project.sourceFileName || '未导入'}</p>
@@ -158,7 +167,7 @@ export function ProjectOverviewPage() {
           <button
             onClick={() => reindexMutation.mutate()}
             disabled={reindexMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-xl border border-border bg-card hover:bg-muted transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-xl border border-border bg-card hover:bg-muted transition-colors cursor-pointer"
             title="从磁盘产物重建 SQLite 索引与章节完成状态"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${reindexMutation.isPending ? 'animate-spin' : ''}`} />
@@ -168,32 +177,40 @@ export function ProjectOverviewPage() {
         </div>
       </div>
 
-      {/* Four-step Creation Progress Bar */}
-      <div className="border border-border rounded-2xl p-4 bg-card shadow-card grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* Five-step Creation Progress Bar matching Sidebar */}
+      <div className="border border-border rounded-2xl p-4 bg-card shadow-card grid grid-cols-2 md:grid-cols-5 gap-2.5">
         {[
-          { idx: 1, title: '导入与分章', done: step1Done, detail: `${project.totalChapters} 章` },
-          { idx: 2, title: 'AI 剧本导演', done: step2Done, detail: `${readyChapters.length}/${project.totalChapters} 已就绪` },
-          { idx: 3, title: '视觉立绘与背景', done: step3Done, detail: '可在工坊微调/传图' },
-          { idx: 4, title: '预览与 Ren\'Py 导出', done: step4Done, detail: '一键打包可玩工程' },
+          { idx: 1, title: '导入与分章', done: step1Done, detail: `${project.totalChapters} 章`, to: `/projects/${projectId}/overview` },
+          {
+            idx: 2,
+            title: '角色与世界观',
+            done: step2Done,
+            detail: bibleRes?.worldBible?.lockedByUser ? '已锁定设定' : bibleExists ? '已建档待锁定' : '待 Pass 0 建档',
+            to: `/projects/${projectId}/bible`,
+          },
+          { idx: 3, title: 'AI 剧本导演', done: step3Done, detail: `${readyChapters.length}/${project.totalChapters} 已就绪`, to: `/projects/${projectId}/director` },
+          { idx: 4, title: '立绘与背景', done: step4Done, detail: '可在工坊微调/生图', to: `/projects/${projectId}/art` },
+          { idx: 5, title: '试玩与导出', done: step5Done, detail: '一键打包可玩工程', to: `/projects/${projectId}/preview` },
         ].map((st) => (
-          <div
+          <Link
             key={st.idx}
-            className={`px-3 py-2.5 rounded-xl border text-xs ${
+            to={st.to}
+            className={`px-3 py-2.5 rounded-xl border text-xs transition-colors hover:border-primary/40 ${
               st.done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-muted/40 border-border/60'
             }`}
           >
             <div className="flex items-center gap-1.5 font-semibold text-deep-purple">
               <span
-                className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${
+                className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
                   st.done ? 'bg-emerald-600 text-white' : 'bg-sakura/30 text-deep-purple'
                 }`}
               >
                 {st.done ? '✓' : st.idx}
               </span>
-              {st.title}
+              <span className="truncate">{st.title}</span>
             </div>
-            <p className="text-muted-foreground mt-1 ml-5">{st.detail}</p>
-          </div>
+            <p className="text-muted-foreground mt-1 ml-5 truncate">{st.detail}</p>
+          </Link>
         ))}
       </div>
 
@@ -207,7 +224,7 @@ export function ProjectOverviewPage() {
       {/* Main Production Console */}
       <div className="border border-border rounded-2xl p-5 bg-card shadow-card space-y-4">
         <h3 className="font-semibold text-deep-purple flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-sakura" /> 创作控制台
+          <Sparkles className="w-4 h-4 text-primary" /> 创作控制台
         </h3>
 
         <div className="flex flex-wrap gap-3">
@@ -217,29 +234,35 @@ export function ProjectOverviewPage() {
                 if (checkSlotPreflight(false)) runStructure.mutate()
               }}
               disabled={runStructure.isPending}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sakura to-lavender text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md"
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md cursor-pointer"
             >
               <Play className="w-4 h-4" />
               {runStructure.isPending ? '解析中...' : '运行结构分章'}
             </button>
           )}
           <Link
-            to={`/projects/${projectId}/director`}
-            className="flex items-center gap-2 px-4 py-2 border border-sakura/40 text-deep-purple rounded-xl hover:bg-sakura/10 transition-all text-sm font-medium"
+            to={`/projects/${projectId}/bible`}
+            className="flex items-center gap-2 px-4 py-2 border border-primary/40 text-deep-purple rounded-xl hover:bg-sakura/15 transition-all text-sm font-medium"
           >
-            <FileText className="w-4 h-4" /> 进入剧本导演台
+            <BookOpen className="w-4 h-4 text-primary" /> 角色与世界观 (Pass 0)
+          </Link>
+          <Link
+            to={`/projects/${projectId}/director`}
+            className="flex items-center gap-2 px-4 py-2 border border-primary/40 text-deep-purple rounded-xl hover:bg-sakura/15 transition-all text-sm font-medium"
+          >
+            <FileText className="w-4 h-4 text-primary" /> 进入剧本导演台
           </Link>
           <Link
             to={`/projects/${projectId}/art`}
-            className="flex items-center gap-2 px-4 py-2 border border-sakura/40 text-deep-purple rounded-xl hover:bg-sakura/10 transition-all text-sm font-medium"
+            className="flex items-center gap-2 px-4 py-2 border border-primary/40 text-deep-purple rounded-xl hover:bg-sakura/15 transition-all text-sm font-medium"
           >
-            <Package className="w-4 h-4" /> 立绘与背景工坊
+            <Package className="w-4 h-4 text-primary" /> 立绘与背景工坊
           </Link>
           <Link
             to={`/projects/${projectId}/preview`}
-            className="flex items-center gap-2 px-4 py-2 border border-sakura/40 text-deep-purple rounded-xl hover:bg-sakura/10 transition-all text-sm font-medium"
+            className="flex items-center gap-2 px-4 py-2 border border-primary/40 text-deep-purple rounded-xl hover:bg-sakura/15 transition-all text-sm font-medium"
           >
-            <Eye className="w-4 h-4" /> 剧院试玩
+            <Eye className="w-4 h-4 text-primary" /> 剧院试玩
           </Link>
         </div>
 
@@ -251,7 +274,7 @@ export function ProjectOverviewPage() {
               }
             }}
             disabled={autoExportRunning}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-rose-500 to-amber-500 text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-lg text-sm"
+            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-lg text-sm cursor-pointer"
           >
             <Zap className="w-4 h-4" />
             {autoExportRunning ? '全流程执行中...' : '一键制作 (全章转译 → 导出)'}
@@ -271,16 +294,17 @@ export function ProjectOverviewPage() {
               if (checkSlotPreflight(true)) generateAssets.mutate()
             }}
             disabled={generateAssets.isPending}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-rose-400 to-rose-500 text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md text-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-primary/50 text-deep-purple rounded-xl font-medium disabled:opacity-50 transition-all hover:bg-sakura/15 text-sm cursor-pointer"
           >
-            <Package className="w-4 h-4" />
+            <Package className="w-4 h-4 text-primary" />
             {generateAssets.isPending ? '生成中...' : '补全生成缺失图像'}
           </button>
 
           <button
             onClick={() => exportRenpy.mutate()}
-            disabled={exportRenpy.isPending}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-md text-sm"
+            disabled={exportRenpy.isPending || readyChapters.length === 0}
+            title={readyChapters.length === 0 ? '请先完成至少 1 章剧本导演后再导出工程' : '导出可运行的 Ren\'Py 工程'}
+            className="flex items-center gap-2 px-4 py-2 bg-deep-purple text-white rounded-xl font-medium transition-all hover:bg-deep-purple/90 hover:shadow-md text-sm cursor-pointer disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:border disabled:border-border"
           >
             <Download className="w-4 h-4" />
             {exportRenpy.isPending ? '导出中...' : '导出 Ren\'Py 工程'}
@@ -388,12 +412,27 @@ export function ProjectOverviewPage() {
               <RotateCcw className="w-3 h-3" /> 重置失败章节以供重跑
             </button>
           </div>
-          <ul className="text-sm space-y-1 text-rose-900">
-            {failedChapters.map((ch) => (
-              <li key={ch.chapterId}>
-                第{ch.index + 1}章 {ch.title}: {ch.lastError || '处理失败'}
-              </li>
-            ))}
+          <ul className="text-sm space-y-2 text-rose-900">
+            {failedChapters.map((ch) => {
+              const rawErr = ch.lastError || '处理失败'
+              const firstLine = rawErr.split('\n')[0] ?? rawErr
+              return (
+                <li key={ch.chapterId} className="bg-white/70 rounded-xl border border-rose-200 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium shrink-0">第{ch.index + 1}章 {ch.title}</span>
+                    <span className="text-xs text-rose-700 truncate flex-1">{firstLine}</span>
+                  </div>
+                  {rawErr.length > firstLine.length && (
+                    <details className="mt-1">
+                      <summary className="text-[11px] text-rose-600 cursor-pointer hover:underline">查看完整错误详情</summary>
+                      <pre className="mt-1 text-[11px] font-mono whitespace-pre-wrap break-all text-rose-800 max-h-40 overflow-auto">
+                        {rawErr}
+                      </pre>
+                    </details>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}
@@ -444,7 +483,9 @@ function InfoCard({ label, value, accent }: { label: string; value: string; acce
   return (
     <div className="border border-border rounded-2xl p-4 bg-card shadow-card">
       <p className="text-xs text-muted-foreground mb-1">{label}</p>
-      <p className={`text-lg font-semibold truncate ${accent ? 'text-destructive' : 'text-deep-purple'}`}>{value}</p>
+      <p className={`text-lg font-semibold truncate ${accent ? 'text-destructive' : 'text-deep-purple'}`} title={value}>
+        {value}
+      </p>
     </div>
   )
 }

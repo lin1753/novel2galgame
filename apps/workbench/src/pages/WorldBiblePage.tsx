@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
+import { assetService } from '@/services/assets'
 import {
   worldBibleApi,
   type WorldBible,
@@ -70,6 +71,12 @@ export function WorldBiblePage() {
   const { data, isLoading } = useQuery({
     queryKey: queryKeys.worldBible(projectId),
     queryFn: () => worldBibleApi.get(projectId),
+    enabled: !!projectId,
+  })
+
+  const { data: projectAssets } = useQuery({
+    queryKey: queryKeys.assets(projectId),
+    queryFn: () => assetService.list(projectId),
     enabled: !!projectId,
   })
 
@@ -200,8 +207,8 @@ export function WorldBiblePage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-sm text-ink-muted gap-2">
-        <RefreshCw className="w-4 h-4 animate-spin text-sakura-deep" />
+      <div className="flex items-center justify-center py-20 text-sm text-muted-foreground gap-2">
+        <RefreshCw className="w-4 h-4 animate-spin text-primary" />
         <span>加载角色与世界观设定圣经...</span>
       </div>
     )
@@ -214,8 +221,8 @@ export function WorldBiblePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-ink">2. 角色与世界观 (World Bible v2.0)</h1>
-          <p className="text-xs text-ink-muted mt-1">
+          <h1 className="text-xl font-bold text-deep-purple">2. 角色与世界观 (World Bible v2.0)</h1>
+          <p className="text-xs text-muted-foreground mt-1">
             Pass 0 全书唯一选角台账与标准地点母表——锁定后所有章节统一复用角色 ID、穿搭特征与标准地点
           </p>
         </div>
@@ -223,7 +230,7 @@ export function WorldBiblePage() {
           <button
             onClick={() => runMutation.mutate()}
             disabled={runMutation.isPending}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-sakura/40 text-sakura-dark hover:bg-sakura/10 text-xs font-medium cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-primary/40 text-sakura-dark hover:bg-sakura/10 text-xs font-medium cursor-pointer disabled:opacity-50"
           >
             {runMutation.isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             {runMutation.isPending ? '全书选角扫描中...' : '一键 Pass 0 全书选角'}
@@ -236,7 +243,7 @@ export function WorldBiblePage() {
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border ${
                   draft.lockedByUser
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : 'bg-white border-warm-gray-dark/30 text-ink-soft hover:bg-slate-50'
+                    : 'bg-white border-border text-deep-purple hover:bg-muted/60'
                 }`}
               >
                 {draft.lockedByUser ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -245,7 +252,7 @@ export function WorldBiblePage() {
               <button
                 onClick={() => saveMutation.mutate(draft)}
                 disabled={saveMutation.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sakura-deep text-white text-xs font-medium hover:bg-sakura-dark cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-medium hover:bg-sakura-dark shadow-sm cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
                 保存修改
@@ -256,20 +263,20 @@ export function WorldBiblePage() {
       </div>
 
       {!draft ? (
-        <div className="bg-white rounded-2xl border border-warm-gray-dark/20 p-10 text-center space-y-3">
-          <BookOpen className="w-10 h-10 text-sakura mx-auto" />
-          <h3 className="text-base font-semibold text-ink">尚未生成 WorldBible v2.0</h3>
-          <p className="text-xs text-ink-muted max-w-lg mx-auto">
+        <div className="bg-white rounded-2xl border border-border p-10 text-center space-y-3 shadow-card">
+          <BookOpen className="w-10 h-10 text-primary mx-auto" />
+          <h3 className="text-base font-semibold text-deep-purple">尚未生成 WorldBible v2.0</h3>
+          <p className="text-xs text-muted-foreground max-w-lg mx-auto">
             点击右上角「一键 Pass 0 全书选角」，引擎将用 0-token 预统计 + 1~3 次云端归并自动建立唯一角色 ID、合并早晚期异名并收敛全书地点。
           </p>
         </div>
       ) : (
         <>
           {/* Style & Stats Strip */}
-          <div className="bg-white rounded-2xl border border-warm-gray-dark/20 p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-4 shadow-card">
             <div className="flex flex-wrap items-center gap-4">
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1">作品题材</label>
+                <label className="block text-[11px] text-muted-foreground mb-1">作品题材</label>
                 <select
                   value={draft.genre}
                   onChange={(e) => setDraft({ ...draft, genre: e.target.value as WorldGenre })}
@@ -281,7 +288,7 @@ export function WorldBiblePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-ink-muted mb-1">全书 2D Galgame 画风锁</label>
+                <label className="block text-[11px] text-muted-foreground mb-1">全书 2D Galgame 画风锁</label>
                 <select
                   value={draft.artStyleKey}
                   onChange={(e) => setDraft({ ...draft, artStyleKey: e.target.value as WorldArtStyleKey })}
@@ -294,11 +301,11 @@ export function WorldBiblePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 bg-warm-gray/50 p-1 rounded-xl">
+            <div className="flex items-center gap-2 bg-muted p-1 rounded-xl border border-border/60">
               <button
                 onClick={() => setTab('characters')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  tab === 'characters' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                  tab === 'characters' ? 'bg-white text-deep-purple shadow-sm' : 'text-muted-foreground hover:text-deep-purple'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -307,7 +314,7 @@ export function WorldBiblePage() {
               <button
                 onClick={() => setTab('locations')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  tab === 'locations' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                  tab === 'locations' ? 'bg-white text-deep-purple shadow-sm' : 'text-muted-foreground hover:text-deep-purple'
                 }`}
               >
                 <MapPin className="w-3.5 h-3.5" />
@@ -326,16 +333,21 @@ export function WorldBiblePage() {
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {characters.map((char) => {
                 const tierInfo = TIER_LABELS[char.roleTier]
-                const spriteUrl = `/api/projects/${projectId}/assets/image/char/${char.characterId.toLowerCase()}/neutral.png`
+                const assetChar = projectAssets?.characters.find((c) => c.id === char.characterId)
+                const readyExpr =
+                  assetChar?.expressions.find(
+                    (e) => e.expression === 'neutral' && (e.status === 'generated' || e.status === 'manual'),
+                  ) ?? assetChar?.expressions.find((e) => e.status === 'generated' || e.status === 'manual')
+                const spriteUrl = readyExpr ? assetService.imageUrl(projectId, 'char', readyExpr.file) : null
                 const otherChars = characters.filter((c) => c.characterId !== char.characterId)
                 const pendingAlias = newAliasMap[char.characterId] ?? ''
                 const mergeTarget = mergeTargetMap[char.characterId] ?? (otherChars[0]?.characterId ?? '')
 
                 return (
-                  <div key={char.characterId} className="bg-white rounded-2xl border border-warm-gray-dark/20 p-4 space-y-3">
+                  <div key={char.characterId} className="bg-white rounded-2xl border border-border p-4 space-y-3 shadow-card">
                     <div className="flex items-start gap-4">
-                      <div className="w-20 h-24 rounded-xl bg-checkerboard border border-warm-gray-dark/20 overflow-hidden shrink-0 flex items-center justify-center">
-                        {!spriteErrors[char.characterId] ? (
+                      <div className="w-20 h-24 rounded-xl bg-checkerboard border border-border overflow-hidden shrink-0 flex items-center justify-center">
+                        {spriteUrl && !spriteErrors[char.characterId] ? (
                           <img
                             src={spriteUrl}
                             alt={char.canonicalName}
@@ -343,7 +355,14 @@ export function WorldBiblePage() {
                             onError={() => setSpriteErrors((p) => ({ ...p, [char.characterId]: true }))}
                           />
                         ) : (
-                          <span className="text-[10px] text-ink-muted text-center px-1">暂无 neutral 立绘</span>
+                          <div className="flex flex-col items-center justify-center text-center px-1 gap-1">
+                            <span className="w-8 h-8 rounded-full bg-sakura/20 text-sakura-dark text-xs font-bold flex items-center justify-center">
+                              {char.canonicalName.slice(0, 1)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground leading-tight">
+                              {char.roleTier === 'cameo' ? '无立绘' : '待生成'}
+                            </span>
+                          </div>
                         )}
                       </div>
 
@@ -355,7 +374,7 @@ export function WorldBiblePage() {
                               onChange={(e) => updateChar(char.characterId, { canonicalName: e.target.value })}
                               className="input text-sm font-semibold py-1 px-2 w-32"
                             />
-                            <span className="text-[11px] font-mono text-ink-muted truncate">{char.characterId}</span>
+                            <span className="text-[11px] font-mono text-muted-foreground truncate">{char.characterId}</span>
                           </div>
                           <span className={`text-[11px] px-2 py-0.5 rounded-full border ${tierInfo.badge}`}>
                             {tierInfo.label}
@@ -403,8 +422,8 @@ export function WorldBiblePage() {
                     </div>
 
                     {/* Aliases chips */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-warm-gray/60">
-                      <span className="text-[11px] text-ink-muted mr-1">别名:</span>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60">
+                      <span className="text-[11px] text-muted-foreground mr-1">别名:</span>
                       {char.aliases.map((al) => (
                         <span
                           key={al}
@@ -413,6 +432,7 @@ export function WorldBiblePage() {
                           {al}
                           <button
                             onClick={() => updateChar(char.characterId, { aliases: char.aliases.filter((a) => a !== al) })}
+                            aria-label={`移除别名 ${al}`}
                             className="hover:text-rose-700 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
@@ -432,16 +452,16 @@ export function WorldBiblePage() {
                             }
                           }}
                           placeholder="新增别名回车"
-                          className="input text-[11px] py-0.5 px-2 w-24"
+                          className="input text-[11px] py-0.5 px-2 w-32"
                         />
                       </div>
                     </div>
 
                     {/* Visual Spec (required unless cameo) */}
                     {char.roleTier !== 'cameo' && (
-                      <div className="grid grid-cols-2 gap-2 text-xs bg-warm-gray/30 p-2.5 rounded-xl">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-muted/60 p-2.5 rounded-xl border border-border/50">
                         <div>
-                          <label className="text-[10px] text-ink-muted">发型 (Hair)</label>
+                          <label className="text-[10px] text-muted-foreground">发型 (Hair)</label>
                           <input
                             value={char.visualSpec?.hair ?? ''}
                             onChange={(e) => updateCharSpec(char.characterId, 'hair', e.target.value)}
@@ -449,7 +469,7 @@ export function WorldBiblePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-ink-muted">眼眸 (Eyes)</label>
+                          <label className="text-[10px] text-muted-foreground">眼眸 (Eyes)</label>
                           <input
                             value={char.visualSpec?.eyes ?? ''}
                             onChange={(e) => updateCharSpec(char.characterId, 'eyes', e.target.value)}
@@ -457,7 +477,7 @@ export function WorldBiblePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-ink-muted">面容体型 (Face & Build)</label>
+                          <label className="text-[10px] text-muted-foreground">面容体型 (Face & Build)</label>
                           <input
                             value={char.visualSpec?.faceAndBuild ?? ''}
                             onChange={(e) => updateCharSpec(char.characterId, 'faceAndBuild', e.target.value)}
@@ -465,7 +485,7 @@ export function WorldBiblePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] text-ink-muted">常服锁定 (Default Outfit)</label>
+                          <label className="text-[10px] text-muted-foreground">常服锁定 (Default Outfit)</label>
                           <input
                             value={char.visualSpec?.defaultOutfit ?? ''}
                             onChange={(e) => updateCharSpec(char.characterId, 'defaultOutfit', e.target.value)}
@@ -478,11 +498,11 @@ export function WorldBiblePage() {
                     {/* Merge character control */}
                     {otherChars.length > 0 && (
                       <div className="flex items-center justify-end gap-2 pt-1 text-xs">
-                        <span className="text-[11px] text-ink-muted">若为同人异名，合并进:</span>
+                        <span className="text-[11px] text-muted-foreground">若为同人异名，合并进:</span>
                         <select
                           value={mergeTarget}
                           onChange={(e) => setMergeTargetMap((m) => ({ ...m, [char.characterId]: e.target.value }))}
-                          className="input text-[11px] py-1"
+                          className="input text-[11px] py-1 max-w-[160px]"
                         >
                           {otherChars.map((o) => (
                             <option key={o.characterId} value={o.characterId}>
@@ -522,15 +542,15 @@ export function WorldBiblePage() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {locations.map((loc) => (
-                  <div key={loc.locationId} className="bg-white rounded-2xl border border-warm-gray-dark/20 p-4 space-y-2.5">
+                  <div key={loc.locationId} className="bg-white rounded-2xl border border-border p-4 space-y-2.5 shadow-card">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <input
                           value={loc.canonicalName}
                           onChange={(e) => updateLocation(loc.locationId, { canonicalName: e.target.value })}
                           className="input text-sm font-semibold py-1 px-2 w-40"
                         />
-                        <span className="text-[11px] font-mono text-ink-muted">{loc.locationId}</span>
+                        <span className="text-[11px] font-mono text-muted-foreground truncate">{loc.locationId}</span>
                       </div>
                       <button
                         onClick={() =>
@@ -541,7 +561,8 @@ export function WorldBiblePage() {
                             return { ...prev, locations: nextLocs }
                           })
                         }
-                        className="p-1.5 rounded-lg text-ink-muted hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        aria-label={`删除地点 ${loc.canonicalName}`}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
                         title="删除此地点"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -549,7 +570,7 @@ export function WorldBiblePage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 text-xs">
-                      <span className="text-ink-muted">支持时段:</span>
+                      <span className="text-muted-foreground">支持时段:</span>
                       {TIME_OPTIONS.map((t) => {
                         const checked = loc.supportedTimes.includes(t.key)
                         return (
@@ -573,12 +594,12 @@ export function WorldBiblePage() {
                     </div>
 
                     <div>
-                      <label className="text-[11px] text-ink-muted block mb-1">2D 空间环境描述 (英文，不含人物与特定时刻光线)</label>
+                      <label className="text-[11px] text-muted-foreground block mb-1">2D 空间环境描述 (英文，不含人物与特定时刻光线)</label>
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={loc.visualDescription}
                         onChange={(e) => updateLocation(loc.locationId, { visualDescription: e.target.value })}
-                        className="input w-full text-xs"
+                        className="input w-full text-xs leading-relaxed"
                       />
                     </div>
                   </div>

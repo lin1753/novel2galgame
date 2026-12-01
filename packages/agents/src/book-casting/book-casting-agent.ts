@@ -12,7 +12,12 @@ import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
 import { sanitizeForPrompt } from "../shared/normalize.js";
 import { applyIdiomDictionary, repairLiteralResidue } from "../visual-prompt/visual-prompt-agent.js";
-import { prescanNovelForCasting, type PrescanChapterInput, type PrescanExcerpts } from "./prescanner.js";
+import {
+  prescanNovelForCasting,
+  isInvalidCharacterFragment,
+  type PrescanChapterInput,
+  type PrescanExcerpts,
+} from "./prescanner.js";
 
 export interface BookCastingInput {
   projectId: string;
@@ -68,7 +73,7 @@ const DEFAULT_BOOK_CASTING_PROMPT = `你是视觉小说改编的总选角导演�
 你的任务是基于全书角色统计摘要与抽样章节文本，输出唯一、统一的全书世界观设定圣经 WorldBible v2.0（纯 JSON）。
 
 核心原则:
-1. 同人异名合并：同一角色在早期未具名时的代称（如“神秘女人”、“黑衣男子”）或小名/称呼，必须归入其真名条目的 aliases 数组，严禁拆分为两个角色！
+1. 同人异名合并：同一角色在早期未具名时的代称（如“神秘女人”、“黑衣男子”）或小名/称呼，必须归入其真名条目的 aliases 数组，严禁拆分为两个角色！绝不可把“我对他”、“我笑”之类代词或动作短语写入角色或别名。characterId 必须按该角色真实姓名拼音/英文生成（如 "char_hubayi"），严禁照搬示例 ID。
 2. 角色分级 roleTier（决定后续立绘与舞台资源分配）：
    - "protagonist": 男女主角（1~2人）
    - "main": 核心主要配角（2~6人，全书反复出场）
@@ -83,18 +88,18 @@ const DEFAULT_BOOK_CASTING_PROMPT = `你是视觉小说改编的总选角导演�
   "genre": "modern|school|ancient|xianxia",
   "characters": [
     {
-      "characterId": "char_linxiao",
-      "canonicalName": "林晓",
-      "aliases": ["晓晓", "靠窗的女孩"],
+      "characterId": "char_zhangsan",
+      "canonicalName": "张三",
+      "aliases": ["小三", "靠窗的青年"],
       "roleTier": "protagonist",
       "gender": "female|male|unknown",
       "ageGroup": "child|teen|young_adult|middle_aged|elderly",
       "personaSummary": "一句话性格与人物关系",
       "visualSpec": {
-        "hair": "long dark brown hair with soft bangs",
-        "eyes": "warm hazel almond eyes",
-        "faceAndBuild": "slender young woman with gentle expression",
-        "defaultOutfit": "cream knit cardigan over white blouse and pleated skirt"
+        "hair": "short dark brown hair",
+        "eyes": "clear expressive dark eyes",
+        "faceAndBuild": "young man with composed expression",
+        "defaultOutfit": "cream knit cardigan over white shirt and dark trousers"
       }
     }
   ],
@@ -140,12 +145,16 @@ function normalizeCharacterEntry(
   prescan?: PrescanExcerpts,
 ): CharacterBibleEntry | null {
   const canonicalName = String(raw?.canonicalName ?? raw?.name ?? "").trim();
-  if (!canonicalName) return null;
+  if (!canonicalName || isInvalidCharacterFragment(canonicalName)) return null;
 
   const rawId = String(raw?.characterId ?? "").trim();
-  const characterId = rawId.startsWith("char_") && /^[a-z0-9_]+$/.test(rawId)
-    ? rawId
-    : sanitizeAsciiSlug(rawId || canonicalName, "char_", idx + 1);
+  const isStolenExampleId =
+    (rawId === "char_linxiao" && canonicalName !== "林晓") ||
+    (rawId === "char_zhangsan" && canonicalName !== "张三");
+  const characterId =
+    !isStolenExampleId && rawId.startsWith("char_") && /^[a-z0-9_]+$/.test(rawId)
+      ? rawId
+      : sanitizeAsciiSlug(isStolenExampleId ? canonicalName : rawId || canonicalName, "char_", idx + 1);
 
   const roleTier: CharacterRoleTier = VALID_TIERS.has(raw?.roleTier)
     ? raw.roleTier
@@ -163,7 +172,7 @@ function normalizeCharacterEntry(
     new Set<string>(
       (Array.isArray(raw?.aliases) ? raw.aliases : [])
         .map((a: unknown) => String(a ?? "").trim())
-        .filter((a: string) => Boolean(a) && a !== canonicalName),
+        .filter((a: string) => Boolean(a) && a !== canonicalName && !isInvalidCharacterFragment(a)),
     ),
   );
 

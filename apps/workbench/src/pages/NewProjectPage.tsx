@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Upload, Sparkles } from 'lucide-react'
+import { Upload, Sparkles, FileText } from 'lucide-react'
 import { projectService } from '@/services/projects'
 
 /** Fix garbled Chinese filenames from multipart upload on Windows */
@@ -17,10 +17,17 @@ function fixFileName(name: string): string {
 
 export function NewProjectPage() {
   const navigate = useNavigate()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
+  const [dragging, setDragging] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const acceptFile = (f: File | null) => {
+    setFile(f)
+    if (f && !title) setTitle(fixFileName(f.name).replace(/\.txt$/i, ''))
+  }
 
   const handleCreate = async () => {
     if (!file) return
@@ -43,7 +50,7 @@ export function NewProjectPage() {
   return (
     <div className="p-6 max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-deep-purple flex items-center gap-2 mb-6">
-        <Sparkles className="w-6 h-6 text-sakura" />
+        <Sparkles className="w-6 h-6 text-primary" />
         新建项目
       </h1>
 
@@ -51,24 +58,54 @@ export function NewProjectPage() {
         {/* File Upload */}
         <div>
           <label className="block text-sm font-medium text-deep-purple mb-2">选择小说文件</label>
-          <div className="border-2 border-dashed border-sakura/40 rounded-2xl p-10 text-center hover:border-sakura transition-colors bg-card shadow-card">
-            <Upload className="w-10 h-10 mx-auto mb-3 text-sakura" />
-            <p className="text-muted-foreground mb-3">选择 .txt 小说文件</p>
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                fileInputRef.current?.click()
+              }
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              const dropped = e.dataTransfer.files?.[0] ?? null
+              if (dropped) acceptFile(dropped)
+            }}
+            className={`border-2 border-dashed rounded-2xl p-10 text-center transition-colors bg-card shadow-card cursor-pointer ${
+              dragging
+                ? 'border-primary bg-sakura/10'
+                : 'border-primary/40 hover:border-primary'
+            }`}
+          >
+            <Upload className="w-10 h-10 mx-auto mb-3 text-primary" />
+            <p className="text-sm font-medium text-deep-purple mb-1">
+              {file ? '点击或拖拽替换 .txt 小说文件' : '拖拽 .txt 小说文件到此处，或点击浏览选择'}
+            </p>
+            <p className="text-xs text-muted-foreground mb-4">支持 UTF-8 / GBK 自动转码与章节结构识别</p>
+            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-primary/40 bg-sakura/15 text-deep-purple text-xs font-semibold hover:bg-sakura/25">
+              <FileText className="w-3.5 h-3.5" />
+              {file ? '重新选择文件' : '浏览本地 .txt 文件'}
+            </span>
             <input
+              ref={fileInputRef}
               type="file"
               accept=".txt"
-              onChange={(e) => {
-                const f = e.target.files?.[0] ?? null
-                setFile(f)
-                if (f && !title) setTitle(f.name.replace(/\.txt$/i, ''))
-              }}
-              className="block mx-auto"
+              onChange={(e) => acceptFile(e.target.files?.[0] ?? null)}
+              className="hidden"
             />
           </div>
           {file && (
-            <div className="mt-2 px-3 py-2 rounded-xl bg-sakura/5 border border-sakura/20 text-sm">
-              <span className="text-deep-purple font-medium">{file.name}</span>
-              <span className="text-muted-foreground ml-2">({(file.size / 1024).toFixed(0)} KB)</span>
+            <div className="mt-2 px-3 py-2 rounded-xl bg-sakura/10 border border-primary/25 text-sm flex items-center justify-between">
+              <span className="text-deep-purple font-medium truncate">{fixFileName(file.name)}</span>
+              <span className="text-muted-foreground ml-2 shrink-0">({(file.size / 1024).toFixed(0)} KB)</span>
             </div>
           )}
         </div>
@@ -81,7 +118,7 @@ export function NewProjectPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="默认使用文件名"
-            className="w-full px-4 py-2.5 bg-card border border-border rounded-xl focus:ring-2 focus:ring-ring focus:outline-none"
+            className="w-full px-4 py-2.5 bg-card border border-border rounded-xl placeholder:text-muted-foreground/55 focus:ring-2 focus:ring-ring focus:outline-none"
           />
         </div>
 
@@ -96,9 +133,9 @@ export function NewProjectPage() {
         <button
           onClick={handleCreate}
           disabled={!file || isCreating}
-          className="w-full px-6 py-3 bg-gradient-to-r from-sakura to-lavender text-white rounded-xl font-medium disabled:opacity-50 transition-all hover:shadow-lg text-base"
+          className="w-full px-6 py-3 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-semibold transition-all hover:shadow-lg text-base cursor-pointer disabled:cursor-not-allowed disabled:from-muted disabled:to-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:shadow-none"
         >
-          {isCreating ? '创建中...' : '创建项目并导入'}
+          {isCreating ? '创建中...' : !file ? '请先选择 .txt 小说文件' : '创建项目并导入'}
         </button>
       </div>
     </div>

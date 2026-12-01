@@ -1,6 +1,15 @@
 import { useParams } from 'react-router'
+import { RefreshCw } from 'lucide-react'
 import { useTasks } from '@/hooks/useTasks'
 import type { TaskStatus } from '@novel2gal/core'
+
+const statusLabels: Record<TaskStatus, string> = {
+  queued: '排队中',
+  running: '运行中',
+  succeeded: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+}
 
 const statusColors: Record<TaskStatus, string> = {
   queued: 'text-muted-foreground',
@@ -10,41 +19,93 @@ const statusColors: Record<TaskStatus, string> = {
   cancelled: 'text-slate-500',
 }
 
+const typeLabels: Record<string, string> = {
+  structure: '结构分章',
+  book_casting: '全书选角建档',
+  narrative_parsing: '叙事单元解析',
+  attribution: '说话人归因',
+  scene_segmentation: '场景切分',
+  vn_mapping: 'VN 脚本映射',
+  visual_prompt: '视觉提示词生成',
+  fidelity_review: '忠实度审查',
+  consistency_review: '跨章一致性审查',
+  chapter_pipeline: '单章完整管线',
+  export: 'Ren\'Py 工程导出',
+}
+
 export function TasksPage() {
   const { projectId } = useParams<{ projectId: string }>()
-  const { data: tasks, isLoading } = useTasks(projectId!)
+  const { data: tasks, isLoading, isFetching, refetch } = useTasks(projectId!)
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-xl font-bold text-deep-purple">任务与耗时日志</h2>
+    <div className="space-y-4 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold text-deep-purple">任务与耗时日志</h2>
+        <button
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs text-deep-purple cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+          刷新日志
+        </button>
+      </div>
       {isLoading && <p className="text-muted-foreground text-sm">加载中...</p>}
-      <div className="border border-border rounded-xl overflow-hidden bg-card shadow-card">
-        <table className="w-full text-sm">
+      <div className="border border-border rounded-xl overflow-x-auto bg-card shadow-card">
+        <table className="w-full text-sm table-fixed min-w-[680px]">
+          <colgroup>
+            <col className="w-32" />
+            <col className="w-20" />
+            <col />
+            <col className="w-44" />
+            <col className="w-20" />
+          </colgroup>
           <thead className="bg-muted/60">
             <tr>
-              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">类型</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">任务类型</th>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">状态</th>
-              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">章节</th>
+              <th className="text-left px-3 py-2.5 font-medium text-deep-purple">章节 / 详情</th>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">开始时间</th>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">耗时</th>
             </tr>
           </thead>
           <tbody>
-            {tasks?.map((t) => (
-              <tr key={t.taskId} className="border-t border-border hover:bg-muted/30">
-                <td className="px-3 py-2">{t.type}</td>
-                <td className={`px-3 py-2 ${statusColors[t.status]}`}>{t.status}</td>
-                <td className="px-3 py-2 text-muted-foreground">{t.chapterId ?? '-'}</td>
-                <td className="px-3 py-2 text-muted-foreground">
-                  {t.startedAt ? new Date(t.startedAt).toLocaleString('zh-CN') : '-'}
-                </td>
-                <td className="px-3 py-2 text-muted-foreground">
-                  {t.startedAt && t.finishedAt
-                    ? `${((new Date(t.finishedAt).getTime() - new Date(t.startedAt).getTime()) / 1000).toFixed(1)}s`
-                    : '-'}
-                </td>
-              </tr>
-            ))}
+            {tasks?.map((t) => {
+              const firstError = t.errorMessage?.split('\n')[0]
+              return (
+                <tr key={t.taskId} className="border-t border-border hover:bg-muted/30 align-top">
+                  <td className="px-3 py-2 font-medium text-deep-purple whitespace-nowrap">
+                    {typeLabels[t.type] ?? t.type}
+                  </td>
+                  <td className={`px-3 py-2 whitespace-nowrap ${statusColors[t.status]}`}>
+                    {statusLabels[t.status] ?? t.status}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground max-w-md">
+                    <div className="font-mono text-xs truncate" title={t.chapterId}>
+                      {t.chapterId ?? '-'}
+                    </div>
+                    {t.errorMessage && (
+                      <details className="mt-1 text-xs text-rose-700">
+                        <summary className="cursor-pointer truncate max-w-md hover:underline">
+                          {firstError}
+                        </summary>
+                        <pre className="mt-1 p-2 rounded bg-rose-50 border border-rose-200 whitespace-pre-wrap break-all text-[11px] max-h-40 overflow-auto">
+                          {t.errorMessage}
+                        </pre>
+                      </details>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
+                    {t.startedAt ? new Date(t.startedAt).toLocaleString('zh-CN') : '-'}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
+                    {t.startedAt && t.finishedAt
+                      ? `${((new Date(t.finishedAt).getTime() - new Date(t.startedAt).getTime()) / 1000).toFixed(1)}s`
+                      : '-'}
+                  </td>
+                </tr>
+              )
+            })}
             {tasks?.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">

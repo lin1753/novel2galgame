@@ -29,21 +29,12 @@ function param(req: Request, key: string): string {
   return Array.isArray(val) ? val[0] : val;
 }
 
-/** Scan all VN scripts to discover backgrounds, characters, and their scene usage */
+/** Scan all VN scripts and WorldBible v2.0 to discover backgrounds, characters, and their scene usage */
 function scanProjectAssets(projectDir: string) {
   const bgMap = new Map<string, { id: string; label: string; prompt?: string }>();
   const charMap = new Map<string, { id: string; name: string; expressions: Set<string>; basePrompt?: string }>();
   const bgScenes = new Map<string, string[]>();
   const charScenes = new Map<string, string[]>();
-
-  const scenesDir = path.join(projectDir, "scenes");
-  if (!fs.existsSync(scenesDir)) {
-    return {
-      backgrounds: bgMap,
-      characters: charMap,
-      sceneUsage: { backgrounds: bgScenes, characters: charScenes },
-    };
-  }
 
   const globalProfilesPath = path.join(projectDir, "character_profiles.json");
   let globalProfiles: any = {};
@@ -53,95 +44,158 @@ function scanProjectAssets(projectDir: string) {
     } catch {}
   }
 
-  const nameToCanonicalId = new Map<string, string>();
-
-  for (const sceneId of fs.readdirSync(scenesDir)) {
-    const scriptPath = path.join(scenesDir, sceneId, "vn_script.json");
-    const vpPath = path.join(scenesDir, sceneId, "visual_prompt.json");
-
-    if (!fs.existsSync(scriptPath)) continue;
-
-    let vpData: any = null;
-    if (fs.existsSync(vpPath)) {
-      try {
-        vpData = JSON.parse(fs.readFileSync(vpPath, "utf-8"));
-      } catch {}
-    }
-
+  const worldBiblePath = path.join(projectDir, "world_bible.json");
+  let worldBible: any = null;
+  const cameoIds = new Set<string>();
+  const cameoNames = new Set<string>();
+  if (fs.existsSync(worldBiblePath)) {
     try {
-      let raw = fs.readFileSync(scriptPath, "utf-8");
-      if (raw.charCodeAt(0) === 0xfeff) {
-        raw = raw.slice(1);
-      }
-      const script = JSON.parse(raw);
-      for (const step of script.steps || []) {
-        if (step.type === "bg" && step.backgroundId) {
-          if (!bgMap.has(step.backgroundId)) {
-            bgMap.set(step.backgroundId, {
-              id: step.backgroundId,
-              label: step.backgroundLabel || step.backgroundId.replace(/_/g, " "),
-            });
-          }
-          if (vpData?.backgroundPrompt?.finalPrompt) {
-            bgMap.get(step.backgroundId)!.prompt = vpData.backgroundPrompt.finalPrompt;
-          }
-          if (!bgScenes.has(step.backgroundId)) bgScenes.set(step.backgroundId, []);
-          if (!bgScenes.get(step.backgroundId)!.includes(sceneId)) {
-            bgScenes.get(step.backgroundId)!.push(sceneId);
+      worldBible = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
+      for (const ch of Object.values<any>(worldBible?.characters ?? {})) {
+        if (ch?.roleTier === "cameo") {
+          if (ch?.characterId) cameoIds.add(ch.characterId);
+          if (ch?.canonicalName) cameoNames.add(ch.canonicalName);
+          if (Array.isArray(ch?.aliases)) {
+            for (const al of ch.aliases) {
+              if (typeof al === "string" && al.trim()) cameoNames.add(al.trim());
+            }
           }
         }
-        if ((step.type === "show" || step.type === "say" || step.type === "thought") && step.characterId) {
-          const charName = step.displayName || step.characterId;
-          let resolvedId = step.characterId;
-          const charNameMatches = (prof: any) =>
-            prof.canonicalName === charName ||
-            (Array.isArray(prof.aliasSet) && prof.aliasSet.includes(charName));
+      }
+    } catch {}
+  }
 
-          if (globalProfiles[step.characterId]) {
-            resolvedId = step.characterId;
-          } else {
-            const matchedProfEntry = Object.entries(globalProfiles).find(([, prof]: [string, any]) =>
-              charNameMatches(prof),
-            );
-            if (matchedProfEntry) {
-              resolvedId = matchedProfEntry[0];
+  const scenesDir = path.join(projectDir, "scenes");
+  if (fs.existsSync(scenesDir)) {
+    const nameToCanonicalId = new Map<string, string>();
+
+    for (const sceneId of fs.readdirSync(scenesDir)) {
+      const scriptPath = path.join(scenesDir, sceneId, "vn_script.json");
+      const vpPath = path.join(scenesDir, sceneId, "visual_prompt.json");
+
+      if (!fs.existsSync(scriptPath)) continue;
+
+      let vpData: any = null;
+      if (fs.existsSync(vpPath)) {
+        try {
+          vpData = JSON.parse(fs.readFileSync(vpPath, "utf-8"));
+        } catch {}
+      }
+
+      try {
+        let raw = fs.readFileSync(scriptPath, "utf-8");
+        if (raw.charCodeAt(0) === 0xfeff) {
+          raw = raw.slice(1);
+        }
+        const script = JSON.parse(raw);
+        for (const step of script.steps || []) {
+          if (step.type === "bg" && step.backgroundId) {
+            if (!bgMap.has(step.backgroundId)) {
+              bgMap.set(step.backgroundId, {
+                id: step.backgroundId,
+                label: step.backgroundLabel || step.backgroundId.replace(/_/g, " "),
+              });
+            }
+            if (vpData?.backgroundPrompt?.finalPrompt) {
+              bgMap.get(step.backgroundId)!.prompt = vpData.backgroundPrompt.finalPrompt;
+            }
+            if (!bgScenes.has(step.backgroundId)) bgScenes.set(step.backgroundId, []);
+            if (!bgScenes.get(step.backgroundId)!.includes(sceneId)) {
+              bgScenes.get(step.backgroundId)!.push(sceneId);
+            }
+          }
+          if ((step.type === "show" || step.type === "say" || step.type === "thought") && step.characterId) {
+            const charName = step.displayName || step.characterId;
+            let resolvedId = step.characterId;
+            const charNameMatches = (prof: any) =>
+              prof.canonicalName === charName ||
+              (Array.isArray(prof.aliasSet) && prof.aliasSet.includes(charName));
+
+            if (globalProfiles[step.characterId]) {
+              resolvedId = step.characterId;
             } else {
-              if (!nameToCanonicalId.has(charName)) {
-                nameToCanonicalId.set(charName, step.characterId);
+              const matchedProfEntry = Object.entries(globalProfiles).find(([, prof]: [string, any]) =>
+                charNameMatches(prof),
+              );
+              if (matchedProfEntry) {
+                resolvedId = matchedProfEntry[0];
+              } else {
+                if (!nameToCanonicalId.has(charName)) {
+                  nameToCanonicalId.set(charName, step.characterId);
+                }
+                resolvedId = nameToCanonicalId.get(charName) ?? step.characterId;
               }
-              resolvedId = nameToCanonicalId.get(charName) ?? step.characterId;
             }
-          }
-          const canonicalId = resolvedId;
-
-          if (!charMap.has(canonicalId)) {
-            const canonicalName = globalProfiles[canonicalId]?.canonicalName || charName;
-            charMap.set(canonicalId, { id: canonicalId, name: canonicalName, expressions: new Set() });
-          }
-
-          const globalProfile = globalProfiles[canonicalId] || globalProfiles[step.characterId];
-          if (globalProfile?.basePrompt) {
-            charMap.get(canonicalId)!.basePrompt = globalProfile.basePrompt;
-          } else if (vpData?.characterPrompts) {
-            const charVp = vpData.characterPrompts.find((c: any) => c.characterId === step.characterId);
-            if (charVp?.finalPrompt) {
-              charMap.get(canonicalId)!.basePrompt = charVp.finalPrompt;
+            const canonicalId = resolvedId;
+            if (cameoIds.has(canonicalId) || cameoIds.has(step.characterId) || cameoNames.has(charName)) {
+              continue;
             }
-          }
 
-          if (step.type === "show" && step.expression) {
-            charMap.get(canonicalId)!.expressions.add(step.expression);
-          }
-          if (!charScenes.has(canonicalId)) charScenes.set(canonicalId, []);
-          if (!charScenes.get(canonicalId)!.includes(sceneId)) {
-            charScenes.get(canonicalId)!.push(sceneId);
+            if (!charMap.has(canonicalId)) {
+              const canonicalName = globalProfiles[canonicalId]?.canonicalName || charName;
+              charMap.set(canonicalId, { id: canonicalId, name: canonicalName, expressions: new Set() });
+            }
+
+            const globalProfile = globalProfiles[canonicalId] || globalProfiles[step.characterId];
+            if (globalProfile?.basePrompt) {
+              charMap.get(canonicalId)!.basePrompt = globalProfile.basePrompt;
+            } else if (vpData?.characterPrompts) {
+              const charVp = vpData.characterPrompts.find((c: any) => c.characterId === step.characterId);
+              if (charVp?.finalPrompt) {
+                charMap.get(canonicalId)!.basePrompt = charVp.finalPrompt;
+              }
+            }
+
+            if (step.type === "show" && step.expression) {
+              charMap.get(canonicalId)!.expressions.add(step.expression);
+            }
+            if (!charScenes.has(canonicalId)) charScenes.set(canonicalId, []);
+            if (!charScenes.get(canonicalId)!.includes(sceneId)) {
+              charScenes.get(canonicalId)!.push(sceneId);
+            }
           }
         }
+      } catch (e) {
+        console.warn(`[Assets] Failed to parse ${scriptPath}:`, (e as Error).message);
       }
-    } catch (e) {
-      console.warn(`[Assets] Failed to parse ${scriptPath}:`, (e as Error).message);
     }
   }
+
+  // Merge WorldBible v2.0 locations & non-cameo characters so Art Studio can preview/pre-generate before scenes run
+  if (worldBible) {
+    for (const loc of Object.values<any>(worldBible.locations ?? {})) {
+      if (!loc?.locationId) continue;
+      if (!bgMap.has(loc.locationId)) {
+        bgMap.set(loc.locationId, {
+          id: loc.locationId,
+          label: loc.canonicalName || loc.locationId,
+          prompt: loc.visualDescription
+            ? `2D anime visual novel background art, clean crisp architectural detail, ${loc.visualDescription}, no characters, panoramic framing.`
+            : undefined,
+        });
+      }
+    }
+    for (const ch of Object.values<any>(worldBible.characters ?? {})) {
+      if (!ch?.characterId || ch.roleTier === "cameo") continue;
+      const spec = ch.visualSpec;
+      const wbPrompt = spec
+        ? `2D anime visual novel character sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${spec.hair}, ${spec.eyes}, ${spec.faceAndBuild}, ${spec.defaultOutfit}, isolated on pure solid white background.`
+        : undefined;
+      if (!charMap.has(ch.characterId)) {
+        charMap.set(ch.characterId, {
+          id: ch.characterId,
+          name: ch.canonicalName || ch.characterId,
+          expressions: new Set(["neutral"]),
+          ...(wbPrompt ? { basePrompt: wbPrompt } : {}),
+        });
+      } else {
+        const existing = charMap.get(ch.characterId)!;
+        if (existing.expressions.size === 0) existing.expressions.add("neutral");
+        if (!existing.basePrompt && wbPrompt) existing.basePrompt = wbPrompt;
+      }
+    }
+  }
+
   return {
     backgrounds: bgMap,
     characters: charMap,
@@ -215,22 +269,24 @@ export function createAssetRoutes() {
         };
       });
 
-      if (!expressions.find((e) => e.expression === "default")) {
-        const pngExists = fs.existsSync(path.join(charDiskDir, "default.png"));
-        const svgExists = fs.existsSync(path.join(charDiskDir, "default.svg"));
-        const mExpr = mChar?.expressions?.default;
-        expressions.unshift({
-          expression: "default",
-          file: `${safeId}/default.png`,
-          status: pngExists
-            ? mExpr?.status === "manual"
-              ? "manual"
-              : "generated"
-            : svgExists
-              ? "placeholder"
-              : "missing",
-          prompt: mExpr?.prompt ?? ch.basePrompt ?? null,
-        });
+      if (expressions.length === 0 || fs.existsSync(path.join(charDiskDir, "default.png"))) {
+        if (!expressions.find((e) => e.expression === "default")) {
+          const pngExists = fs.existsSync(path.join(charDiskDir, "default.png"));
+          const svgExists = fs.existsSync(path.join(charDiskDir, "default.svg"));
+          const mExpr = mChar?.expressions?.default;
+          expressions.unshift({
+            expression: "default",
+            file: `${safeId}/default.png`,
+            status: pngExists
+              ? mExpr?.status === "manual"
+                ? "manual"
+                : "generated"
+              : svgExists
+                ? "placeholder"
+                : "missing",
+            prompt: mExpr?.prompt ?? ch.basePrompt ?? null,
+          });
+        }
       }
       return { id: ch.id, name: ch.name, expressions };
     });

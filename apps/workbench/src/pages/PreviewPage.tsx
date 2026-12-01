@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -19,14 +19,17 @@ import {
 } from 'lucide-react'
 import { sceneService } from '@/services/scenes'
 import { chapterService } from '@/services/chapters'
+import { assetService } from '@/services/assets'
 import { PlayerController } from '@novel2gal/runtime'
 import type { RenderAction } from '@novel2gal/runtime'
 import {
   VNStageCanvas,
+  sanitizeAssetId,
   type StageCharacterState,
   type StageTextDisplay,
 } from '@/components/stage/VNStageCanvas'
 import { queryKeys } from '@/lib/queryKeys'
+import { StatusBadge } from '@/components/common/StatusBadge'
 
 function actionToDisplay(action: RenderAction | null): StageTextDisplay | null {
   if (!action) return null
@@ -99,6 +102,34 @@ export function PreviewPage() {
     queryFn: () => sceneService.getScript(projectId!, selectedSceneId!),
     enabled: !!projectId && !!selectedSceneId,
   })
+
+  const { data: assets } = useQuery({
+    queryKey: queryKeys.assets(projectId),
+    queryFn: () => assetService.list(projectId!),
+    enabled: !!projectId,
+    staleTime: 15_000,
+  })
+
+  const availableAssets = useMemo(() => {
+    const backgrounds = new Set<string>()
+    const characters = new Map<string, Set<string>>()
+    if (!assets) return { backgrounds, characters }
+    for (const bg of assets.backgrounds) {
+      if (bg.status === 'generated' || bg.status === 'manual') {
+        backgrounds.add(sanitizeAssetId(bg.id))
+      }
+    }
+    for (const ch of assets.characters) {
+      const exprs = new Set<string>()
+      for (const ex of ch.expressions) {
+        if (ex.status === 'generated' || ex.status === 'manual') {
+          exprs.add(sanitizeAssetId(ex.expression))
+        }
+      }
+      if (exprs.size > 0) characters.set(sanitizeAssetId(ch.id), exprs)
+    }
+    return { backgrounds, characters }
+  }, [assets])
 
   const syncFromState = (ctrl: PlayerController, activeSpeakerId?: string) => {
     const st = ctrl.getState()
@@ -297,13 +328,14 @@ export function PreviewPage() {
                   setSelectedChapterId(ch.chapterId)
                   setSelectedSceneId(null)
                 }}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-1.5 ${
                   selectedChapterId === ch.chapterId
                     ? 'bg-sakura/20 text-deep-purple font-semibold'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
-                第{ch.index + 1}章 {ch.title}
+                <span className="truncate flex-1">第{ch.index + 1}章 {ch.title}</span>
+                <StatusBadge status={ch.status} />
               </button>
               {selectedChapterId === ch.chapterId && scenes && (
                 <div className="ml-3 space-y-0.5 mt-1 pl-2 border-l border-border">
@@ -329,10 +361,10 @@ export function PreviewPage() {
       </aside>
 
       {/* Center: Galgame Theater Player */}
-      <div ref={theaterContainerRef} className="flex-1 flex flex-col overflow-hidden bg-slate-950 relative">
+      <div ref={theaterContainerRef} className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-950 relative">
         <audio ref={audioRef} loop className="hidden" />
-        <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
-          <div className="w-full max-w-5xl">
+        <div className="flex-1 flex items-center justify-center p-4 overflow-hidden relative">
+          <div className="w-full max-w-4xl">
             <VNStageCanvas
               projectId={projectId!}
               bgId={bgId}
@@ -344,6 +376,7 @@ export function PreviewPage() {
               cameraEffect={cameraEffect}
               status={status}
               hideUI={hideUI}
+              availableAssets={availableAssets}
               typewriter
               fastForward={isSkipping}
               onStageClick={() => {
@@ -357,20 +390,53 @@ export function PreviewPage() {
               className="shadow-2xl border border-white/10"
             />
           </div>
+
+          {/* Backlog Modal constrained strictly to stage viewport above controls bar */}
+          {backlogOpen && (
+            <div className="absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex justify-center p-4">
+              <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-2xl w-full flex flex-col overflow-hidden text-slate-100">
+                <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                  <span className="text-sm font-semibold">历史对白记录 ({backlog.length})</span>
+                  <button
+                    onClick={() => setBacklogOpen(false)}
+                    aria-label="关闭历史对白记录"
+                    title="关闭"
+                    className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+                  {backlog.length === 0 && (
+                    <p className="text-center text-slate-400 py-8">尚未播放任何对白或旁白</p>
+                  )}
+                  {backlog.map((item, idx) => (
+                    <div key={idx} className="border-b border-white/5 pb-2">
+                      {item.displayName && (
+                        <div className="text-xs font-semibold text-sakura mb-0.5">{item.displayName}</div>
+                      )}
+                      <p className="text-slate-200 leading-relaxed">{item.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Theater Controls Bar */}
-        <div className="flex items-center justify-center gap-2 py-2.5 px-4 border-t border-white/10 bg-slate-900 text-slate-200">
-          <button onClick={handleBack} className="p-2 rounded-lg hover:bg-white/10" title="后退 (←)">
+        <div className="flex items-center justify-center gap-1.5 py-2 px-3 border-t border-white/10 bg-slate-900 text-slate-200 flex-nowrap overflow-x-auto shrink-0">
+          <button onClick={handleBack} className="p-1.5 rounded-lg hover:bg-white/10 shrink-0" title="后退 (←)" aria-label="后退">
             <SkipBack className="w-4 h-4" />
           </button>
-          <button onClick={handleNext} className="p-2 rounded-lg hover:bg-white/10" title="下一步 (Space / →)">
+          <button onClick={handleNext} className="p-1.5 rounded-lg hover:bg-white/10 shrink-0" title="下一步 (Space / →)" aria-label="下一步">
             <SkipForward className="w-4 h-4" />
           </button>
           <button
             onClick={handleToggleAutoPlay}
-            className={`p-2 rounded-lg ${isAutoPlay ? 'bg-primary text-white' : 'hover:bg-white/10'}`}
+            className={`p-1.5 rounded-lg shrink-0 ${isAutoPlay ? 'bg-primary text-white' : 'hover:bg-white/10'}`}
             title="自动播放"
+            aria-label="自动播放"
           >
             {isAutoPlay ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           </button>
@@ -379,7 +445,7 @@ export function PreviewPage() {
               clearAutoPlay()
               setIsSkipping((s) => !s)
             }}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 ${
               isSkipping ? 'bg-amber-500 text-slate-950 font-semibold' : 'hover:bg-white/10'
             }`}
             title="快进跳过 (Skip)"
@@ -387,19 +453,19 @@ export function PreviewPage() {
             <FastForward className="w-3.5 h-3.5" />
             快进
           </button>
-          <span className="text-xs text-slate-400 mx-2 font-mono">
+          <span className="text-xs text-slate-400 mx-1.5 font-mono whitespace-nowrap shrink-0">
             {stepIndex} / {totalSteps}
           </span>
           <button
             onClick={() => setBacklogOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs hover:bg-white/10"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs hover:bg-white/10 whitespace-nowrap shrink-0"
             title="历史对白记录"
           >
             <History className="w-3.5 h-3.5" /> 对白历史
           </button>
           <button
             onClick={() => setHideUI((v) => !v)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 ${
               hideUI ? 'bg-sakura/30 text-white' : 'hover:bg-white/10'
             }`}
             title="隐藏对话框看立绘 (快捷键 H)"
@@ -409,52 +475,26 @@ export function PreviewPage() {
           </button>
           <button
             onClick={() => setIsMuted((m) => !m)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 ${
               isMuted ? 'bg-slate-800 text-slate-400' : bgmTrack ? 'bg-indigo-500/25 text-indigo-200' : 'hover:bg-white/10'
             }`}
-            title={bgmTrack ? `当前 BGM: ${bgmTrack}` : '静音切换'}
+            title={bgmTrack ? `当前 BGM: ${bgmTrack}（点击切换静音）` : '静音切换'}
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            {bgmTrack ? `BGM: ${bgmTrack}` : '静音'}
+            {isMuted ? '已静音' : bgmTrack ? `BGM: ${bgmTrack}` : '静音'}
           </button>
-          <button onClick={toggleFullscreen} className="p-2 rounded-lg hover:bg-white/10" title="全屏切换">
+          <button onClick={toggleFullscreen} className="p-1.5 rounded-lg hover:bg-white/10 shrink-0" title="全屏切换" aria-label="全屏切换">
             <Maximize2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => setDebugMode(!debugMode)}
-            className={`p-2 rounded-lg ml-2 ${debugMode ? 'bg-amber-500/25 text-amber-300' : 'hover:bg-white/10'}`}
+            className={`p-1.5 rounded-lg ml-1 shrink-0 ${debugMode ? 'bg-amber-500/25 text-amber-300' : 'hover:bg-white/10'}`}
             title="导演调试面板"
+            aria-label="导演调试面板"
           >
             <Bug className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Backlog Modal */}
-        {backlogOpen && (
-          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-center p-6">
-            <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-2xl w-full flex flex-col overflow-hidden text-slate-100">
-              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-                <span className="text-sm font-semibold">历史对白记录 ({backlog.length})</span>
-                <button onClick={() => setBacklogOpen(false)} className="p-1 rounded hover:bg-white/10">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
-                {backlog.length === 0 && (
-                  <p className="text-center text-slate-400 py-8">尚未播放任何对白或旁白</p>
-                )}
-                {backlog.map((item, idx) => (
-                  <div key={idx} className="border-b border-white/5 pb-2">
-                    {item.displayName && (
-                      <div className="text-xs font-semibold text-sakura mb-0.5">{item.displayName}</div>
-                    )}
-                    <p className="text-slate-200 leading-relaxed">{item.text}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Right: Optional Debug Info Panel */}

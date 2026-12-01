@@ -153,7 +153,7 @@ export function AssetsPage() {
           })}
           {bgCount === 0 && (
             <p className="col-span-full text-center py-10 text-muted-foreground">
-              运行章节管线后将自动发现场景背景资源
+              请先在「角色与世界观」完成 Pass 0 建档，或运行章节管线自动发现场景背景资源
             </p>
           )}
         </div>
@@ -228,7 +228,7 @@ export function AssetsPage() {
           })}
           {charCount === 0 && (
             <p className="text-center py-10 text-muted-foreground">
-              运行章节管线后将自动发现角色立绘资源
+              请先在「角色与世界观」完成 Pass 0 建档，或运行章节管线自动发现角色立绘资源
             </p>
           )}
         </div>
@@ -250,6 +250,8 @@ export function AssetsPage() {
             </p>
             <button
               onClick={() => setLightbox(null)}
+              aria-label="关闭大图预览"
+              title="关闭大图预览"
               className="absolute top-2 right-2 text-white bg-black/60 rounded-full p-1.5 hover:bg-black/80"
             >
               <X className="w-5 h-5" />

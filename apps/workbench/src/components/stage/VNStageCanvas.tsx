@@ -34,6 +34,10 @@ export interface VNStageCanvasProps {
   fastForward?: boolean
   onStageClick?: () => void
   className?: string
+  availableAssets?: {
+    backgrounds: Set<string>
+    characters: Map<string, Set<string>>
+  }
 }
 
 export const sanitizeAssetId = (id: string): string =>
@@ -88,6 +92,7 @@ export function VNStageCanvas({
   fastForward = false,
   onStageClick,
   className = '',
+  availableAssets,
 }: VNStageCanvasProps) {
   const [bgLoaded, setBgLoaded] = useState(false)
   const [bgError, setBgError] = useState(false)
@@ -181,7 +186,10 @@ export function VNStageCanvas({
       >
         {/* Background Layer */}
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900">
-          {bgId && bgId !== 'default' && !bgError && (
+          {bgId &&
+            bgId !== 'default' &&
+            !bgError &&
+            (!availableAssets || availableAssets.backgrounds.has(sanitizeAssetId(bgId))) && (
             <img
               key={`${projectId}_bg_${bgId}`}
               src={assetImageUrl(projectId, 'bg', `${sanitizeAssetId(bgId)}.png`)}
@@ -196,7 +204,11 @@ export function VNStageCanvas({
               }}
             />
           )}
-          {(!bgId || bgId === 'default' || bgError || !bgLoaded) && (
+          {(!bgId ||
+            bgId === 'default' ||
+            bgError ||
+            !bgLoaded ||
+            (availableAssets && !availableAssets.backgrounds.has(sanitizeAssetId(bgId)))) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 px-4 text-center pointer-events-none">
               <span className="text-xs px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/80">
                 {!bgId || bgId === 'default'
@@ -227,10 +239,15 @@ export function VNStageCanvas({
             : 'brightness(1.0)'
           const zIndex = isFocus ? 25 : isDim ? 10 : 20
 
+          const safeId = sanitizeAssetId(id)
+          const safeExpr = sanitizeAssetId(expr)
+          const hasReadyCharAsset =
+            !availableAssets || Boolean(availableAssets.characters.get(safeId)?.has(safeExpr))
+
           const charImgSrc = assetImageUrl(
             projectId,
             'char',
-            `${sanitizeAssetId(id)}/${sanitizeAssetId(expr)}.png`,
+            `${safeId}/${safeExpr}.png`,
           )
 
           return (
@@ -246,7 +263,7 @@ export function VNStageCanvas({
                 zIndex,
               }}
             >
-              {!isFailed ? (
+              {hasReadyCharAsset && !isFailed ? (
                 <img
                   key={charImgSrc}
                   src={charImgSrc}

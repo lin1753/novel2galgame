@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { WorldBible } from "@novel2gal/core";
+import { schemas, type WorldBible } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import { splitChapterDeterministically, splitLongNarration } from "../shared/dialogue-splitter.js";
 import { runNarrativeParsingAgent } from "../narrative-parsing/narrative-parsing-agent.js";
@@ -150,5 +150,76 @@ describe("Deterministic dialogue-splitter & 2500-char index protocol (Phase 3.1/
 
     // 3,000-char chapter total LLM requests <= 7 (down from 50+!)
     expect(llmCalls).toBeLessThanOrEqual(7);
+  });
+
+  it("normalizes arbitrary LLM boundaryReason strings into valid segmentationResultSchema enum values", async () => {
+    const units = Array.from({ length: 8 }, (_, idx) => ({
+      unitId: `u_${idx + 1}`,
+      chapterId: "ch_norm",
+      indexInChapter: idx,
+      type: "narration" as const,
+      originalText: `叙事段落 ${idx + 1}`,
+      attribution: { speakerId: null, speakerName: null, confidence: 0.9, evidence: "narration" },
+    }));
+
+    const provider: Partial<LLMProvider> = {
+      name: "cloud-norm",
+      chatJson: async () =>
+        ({
+          scenes: [
+            {
+              startIndex: 0,
+              endIndex: 1,
+              locationId: "cafe_interior",
+              timeOfDay: "day",
+              mood: "daily",
+              boundaryReason: "section_opening",
+              shortSummary: "开篇",
+            },
+            {
+              startIndex: 2,
+              endIndex: 3,
+              locationId: "cafe_interior",
+              timeOfDay: "sunset",
+              mood: "warm",
+              boundaryReason: "location_context_shift",
+              shortSummary: "转场",
+            },
+            {
+              startIndex: 4,
+              endIndex: 5,
+              locationId: "cafe_interior",
+              timeOfDay: "night",
+              mood: "tense",
+              boundaryReason: "none_single_continuous_narration",
+              shortSummary: "延续",
+            },
+            {
+              startIndex: 6,
+              endIndex: 7,
+              locationId: "cafe_interior",
+              timeOfDay: "night",
+              mood: "mysterious",
+              boundaryReason: "end_of_chapter",
+              shortSummary: "尾声",
+            },
+          ],
+        }) as any,
+    };
+
+    const res = await runSceneSegmentationAgent(
+      { chapterId: "ch_norm", units, worldBible: SAMPLE_BIBLE },
+      provider as LLMProvider,
+      "mock-model",
+    );
+    expect(res.success).toBe(true);
+    const parsed = schemas.segmentationResultSchema.safeParse(res.data);
+    expect(parsed.success).toBe(true);
+    expect(res.data!.scenes.map((s) => s.boundaryReason)).toEqual([
+      "event_shift",
+      "location_change",
+      "unknown",
+      "event_shift",
+    ]);
   });
 });

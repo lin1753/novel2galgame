@@ -267,7 +267,7 @@ export function ConfigPage() {
         {imgCaps && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground">
-              16:9={imgCaps.aspectRatios.landscape_16_9}
+              横屏背景={imgCaps.aspectRatios.landscape_16_9}
             </span>
             <span className="text-[10px] px-2 py-0.5 rounded bg-muted text-muted-foreground">
               {imgCaps.supportsImageEditRef ? '支持参考图编辑' : '2×2设定图轨道'}
@@ -289,13 +289,32 @@ export function ConfigPage() {
     )
   }
 
+  const dirConn = cfg.connections.find((c) => c.id === slots.textDirector.connectionId)
+  const fastConn = cfg.connections.find((c) => c.id === slots.textFast.connectionId)
+  const isLocalKind = (kind?: ProviderKind) => kind === 'local-sft' || kind === 'ollama'
+  const activePreset: 'cloud' | 'hybrid' | 'local' | 'custom' =
+    dirConn && fastConn
+      ? !isLocalKind(dirConn.providerKind) && !isLocalKind(fastConn.providerKind)
+        ? 'cloud'
+        : !isLocalKind(dirConn.providerKind) && isLocalKind(fastConn.providerKind)
+          ? 'hybrid'
+          : isLocalKind(dirConn.providerKind) && isLocalKind(fastConn.providerKind)
+            ? 'local'
+            : 'custom'
+      : 'custom'
+
+  const presetButtonClass = (preset: 'cloud' | 'hybrid' | 'local') =>
+    activePreset === preset
+      ? 'px-3 py-1.5 text-xs rounded-xl border border-primary/60 bg-sakura/20 text-deep-purple font-semibold shadow-sm transition-colors cursor-pointer'
+      : 'px-3 py-1.5 text-xs rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-deep-purple transition-colors cursor-pointer'
+
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-deep-purple flex items-center gap-2">
-            <Cpu className="w-6 h-6 text-sakura" />
+            <Cpu className="w-6 h-6 text-primary" />
             模型路由与供应商连接中心
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -304,22 +323,13 @@ export function ConfigPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => applyPreset('cloud')}
-            className="px-3 py-1.5 text-xs rounded-xl border border-border bg-card hover:bg-muted transition-colors"
-          >
+          <button onClick={() => applyPreset('cloud')} className={presetButtonClass('cloud')}>
             纯云端零门槛档
           </button>
-          <button
-            onClick={() => applyPreset('hybrid')}
-            className="px-3 py-1.5 text-xs rounded-xl border border-sakura/50 bg-sakura/15 text-deep-purple font-medium hover:bg-sakura/25 transition-colors"
-          >
+          <button onClick={() => applyPreset('hybrid')} className={presetButtonClass('hybrid')}>
             云+端混合省流档 (推荐)
           </button>
-          <button
-            onClick={() => applyPreset('local')}
-            className="px-3 py-1.5 text-xs rounded-xl border border-border bg-card hover:bg-muted transition-colors"
-          >
+          <button onClick={() => applyPreset('local')} className={presetButtonClass('local')}>
             纯本地草稿档
           </button>
         </div>
@@ -356,7 +366,7 @@ export function ConfigPage() {
             <button
               onClick={() => saveSlotsMutation.mutate(slots)}
               disabled={saveSlotsMutation.isPending}
-              className="flex items-center gap-1.5 px-5 py-2 bg-gradient-to-r from-sakura to-lavender text-white rounded-xl text-sm font-medium hover:shadow-md disabled:opacity-50"
+              className="flex items-center gap-1.5 px-5 py-2 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl text-sm font-medium hover:shadow-md disabled:opacity-50 cursor-pointer"
             >
               {saveSlotsMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -566,7 +576,7 @@ export function ConfigPage() {
               <button
                 onClick={() => saveConnMutation.mutate(editingConn)}
                 disabled={saveConnMutation.isPending}
-                className="px-5 py-2 text-sm bg-gradient-to-r from-sakura to-lavender text-white rounded-xl font-medium disabled:opacity-50"
+                className="px-5 py-2 text-sm bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-medium disabled:opacity-50 cursor-pointer"
               >
                 {saveConnMutation.isPending ? '保存中...' : '保存连接'}
               </button>

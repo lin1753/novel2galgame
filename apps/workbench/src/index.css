@@ -55,6 +55,10 @@ body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+.input::placeholder {
+  color: rgba(139, 125, 116, 0.55);
+}
+
 .input:focus {
   outline: none;
   border-color: var(--color-ring);

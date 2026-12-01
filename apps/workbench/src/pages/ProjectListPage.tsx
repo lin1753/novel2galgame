@@ -21,7 +21,7 @@ export function ProjectListPage() {
         </div>
         <Link
           to="/projects/new"
-          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sakura to-lavender text-white rounded-xl font-medium shadow-md hover:shadow-lg transition-all duration-200 hover:scale-[1.02]"
+          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-medium shadow-md hover:shadow-lg transition-all duration-200 hover:scale-[1.02]"
         >
           <Plus className="w-4 h-4" />
           新建项目
@@ -68,7 +68,9 @@ export function ProjectListPage() {
                   e.preventDefault()
                   if (confirm('确认删除该项目?')) deleteProject.mutate(p.projectId)
                 }}
-                className="p-1.5 text-muted-foreground/50 hover:text-destructive transition-colors rounded-lg hover:bg-destructive/10"
+                aria-label={`删除项目 ${p.title}`}
+                title="删除项目"
+                className="p-1.5 text-muted-foreground/60 hover:text-destructive transition-colors rounded-lg hover:bg-destructive/10"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
