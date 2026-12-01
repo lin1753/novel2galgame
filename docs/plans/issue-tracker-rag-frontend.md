@@ -27,7 +27,7 @@
 | B1 | **`data/rag-v2/` 是空目录残留**：`287eab7` 把 `packages/rag-v2` 重命名为 `packages/rag` 时数据目录没清；代码唯一引用是 `evaluation/runner.ts:4` 注释里的旧路径 | 空目录 + 单一注释引用 | 删除空目录 + 修正注释（纯清理，可立即做） |
 | B2 | **`narratives.json`/`prompts.json` 永久空文件**：对应集合的 ingest 入口在全仓库零调用，`multiPathRetrieve`/`CEReranker`/`createRAGTools` 同样零调用——v2 设计的"叙事模式/提示词模板/双重 rerank/LangGraph tools"四件套从未接线 | 19 字节空文件；grep 零调用 | 二选一：(a) 标注为"预留未实现"并从 KnowledgeStore 构造中移除，避免误导；(b) 真正接线（需设计 narrative 提取 agent，超出现有管线，建议选 a） |
 | B3 | **JSON 落盘定位**：用户要求"写入检索不能写在本地文件"——当前 JSON 是唯一真实存储。Chroma 修好后，JSON 降级为**本地缓存/审计日志**（保留，但不再是 source of truth）；删除项目时 `deleteProjectData` 已同时清两边，保持 | `projects.ts:133-136` 已双清 | 回填后文档明确：Chroma=主存储，JSON=降级缓存；`BaseCollection` 保留作 Chroma 不可用时的只读 fallback |
-| B4 | **重复 ingest（白烧 token）**：`chapter-pipeline.ts:434-453` 整块"RAG ingest character knowledge"复制粘贴了两次，每章 embedding 翻倍 | 双 block 并列 | 删除第二块（立即做，低风险） |
+| B4 | ✅ **已闭环（Stage 4）**：~~重复 ingest 整块~~ `chapter-pipeline.ts` 已于 Stage 4 随 legacy 引擎整体删除；当前统一图路径 `ragIngestCharsNode` 仅单次调用 `ingestCharacters` | 原 `chapter-pipeline.ts:434-453` | 已随 Stage 4 彻底移除 |
 | B5 | **（M7 目视新发现）同角色表情差分外观漂移**：songnianxi smirk vs neutral 是短发动漫风 vs 长发写实风——同一 basePrompt 生成的差分立绘外观不一致 | Haiku 目视 13 张抽样，2/10 立绘 FAIL 皆此类 | 生图 prompt 中强化外观复述（把 baseAppearance 完整重复进每次差分请求）+ 评估 Agnes 是否支持 seed 固定；至少要求同角色差分全部生成后再目视抽检 |
 | B6 | **（M7 目视新发现）fallback 立绘风格不统一**：无 bible 角色走 `1girl` 短模板，与 bible 立绘混搭出现写实/插画/动画风三档 | char_mysterious_woman（动画风）vs dingchi（写实）同项目 | fallback 模板改为项目级 genreHint 对应的 STYLE_TEMPLATES（M3 的 styleForGenre 已有映射，接线即可）；顺带评估 flustered 等表情词出图表情偏平静的问题 |
 
@@ -51,7 +51,7 @@
 |---|------|------|---------|
 | D1 | **LangGraph 节点 vs 内联两套 RAG 调用**：`rag-query-node.ts` 用精确名匹配+BM25（`keywordSearch(name, {limit:5, where})`），monolithic 用 hybrid+LLM rerank。改检索策略要改两处 | `rag-query-node.ts:19-29` vs `chapter-pipeline.ts:379-391` | 抽统一函数 `queryCharacterKnowledge(store, name, chapterId, projectId)` 放 `packages/rag`，两边调用；单章 run 走 LangGraph、auto-export 走 monolithic 的现状保留 |
 | D2 | **attribution 已知角色收集逻辑重复三份**：LangGraph attribution-node（records 直读）、monolithic（hybrid+rerank）、`listCharacterDetails`——去重规则（最短 ID、中文名过滤）各写一遍 | 三处各自定义 | 同上，收敛到统一函数 |
-| D3 | **（M7 实测新发现）单章 run（LangGraph）整段缺 M1–M5 接线**：visual-prompt-node 硬编码 `styleTemplate: "school-romance-anime"`（M3 失效）；无 profile 锁定/bible 回写（M4 失效）；无 resolver/群像标记（M4 失效）；无 gender 锚点注入。即从"单章重跑"入口看不到任何 Bible 修复 | M7 run 走 auto-export（monolithic，全接线）才验收通过；`packages/pipeline/src/nodes/visual-prompt-node.ts:59` vs `chapter-pipeline.ts:866-976` | 二选一：(a) LangGraph 节点补齐同等接线（工作量大）；(b) `POST /chapters/:id/run` 直接改走 monolithic `runChapterPipeline`（复用已有实现，删 LangGraph 单章路径）——倾向 (b)，LangGraph 仅保留检查点恢复价值，但当前未配 checkpointer |
+| D3 | ✅ **已关闭（Stage 4）**：~~单章 run 缺 M1–M5 接线~~ 新图 `packages/pipeline/src/graph/chapter-nodes.ts` 已完整接线 M1–M5（`CanonicalEntityResolver` / `isGroup` / `resolveProjectStyle` / Bible writeback）；Stage 2b/3 双引擎 parity 验证语义一致后，旧 `nodes/` 与单体 `chapter-pipeline.ts` 已于 Stage 4 全部删除，单章与批量统一走 `PipelineTaskQueue → runChapterWithGraph` | `chapter-nodes.ts`、`parity-graph.test.ts`、`stage4-cleanup.test.ts` | 已关闭 |
 | D4 | **（M7 实测新发现）LLM 性别误标依赖 M4 守卫兜底**：ch0011 实测 Agnes 把 丁池 标 female、女人 标 male，M4 冲突守卫正确拦截（baseline 未动），但说明 attribution prompt 的性别判定质量有限；每章都会产生告警噪声 | ch0011 运行日志 3 次 `[M4] Gender conflict` 守卫触发 | 短期接受（守卫即设计行为）；中期在 attribution prompt 增加代词显式统计要求 + Bible gender 直接注入 user prompt（当前只靠 system prompt 规则） |
 
 ---
@@ -166,20 +166,20 @@
 | U-7 | **stage-cache key 五元组完备性靠约定**：`inputHashOf` "调用方必须包含一切"，漏字段 = 静默 stale | survey §8.3 U-7 | 故障注入门：故意漏 `styleTemplate/bibleProfiles` 看测试是否变红；不变红则 key 设计不可信（Stage 4 前置门 (c) 的一部分） |
 | U-8 | **`STAGE_VERSIONS` 防漏只有 schema 快照门**：逻辑/后处理变更不 bump 无人拦 | survey §8.3 U-8；`schema-hashes.json` 只 hash schema | Stage 4 前置门 (d)：阶段目录源码相对基线有改动而版本号未递增时警告/失败 |
 | T-13 | **RAG 聚合硬编码 9 人名单**：某本小说残留跨项目复用，新书必错 | `projects.ts:576-586`（tracker §F2.6 引） | 删硬编码，改由 resolver/项目角色表驱动 |
-| B4 | **`chapter-pipeline.ts:434-453` RAG ingest 整块复制两次**，每章 embedding 翻倍 | tracker 引 survey §8.2 T-4 | 删重复块（低风险即刻可删；Stage 4 删单体时自然消失，之前先删） |
+| B4 | ✅ **已闭环（Stage 4）**：重复 ingest 随 `chapter-pipeline.ts` 整体删除消除 | `stage4-cleanup.test.ts` | 已删除 legacy 单体 |
 | T-11 | **`pending-merge.ts:230` TODO**：legacy store 删除路径不完整（无 `deleteCharacterChunks`）= 数据残留 | 全仓唯一真 code TODO | 补删除路径或 Stage 4 随 legacy store 一起删并验证无残留 |
 
 ---
 
-## S4. Stage 4 前置门（2026-10-07 验收项 8；legacy 删除不开工除非全绿）
+## S4. Stage 4 前置门与执行结果（全部通过，legacy 已删除）
 
 | 门 | 内容 | 证据/落地 |
 |---|---|---|
-| (a) D3 关闭 | D3 关闭需要 parity 证据，不能只凭倾向 (b) | 同一章双跑（单体 vs 图）：diff artifact + token + M1–M5 门检出率（survey U-12 实验）；证据进 tracker 后 D3 方可关闭 |
-| (b) consistency 去留 | 删旧图/单体之前先决定：把 `runConsistencyReviewAgent` 移植进新图，或明确放弃并记录 | 旧图节点默认跳过 + 单体 `autoRunConsistencyReview: false` 写死——删 legacy 不丢能力，但须"接线或摘牌"，parity"接受差异"须同步更新 |
-| (c) 缓存键敏感性 | 对每个阶段，逐个改动每个输入字段（章节文本、knownCharacters、characterKnowledge、sceneHints、bibleProfiles、风格模板、mappingMode、repairContext、fallbackPolicy），断言缓存键必须变化 | 新测试：`stage-cache-key-sensitivity.test.ts`（故障注入式；U-7 的一部分） |
-| (d) STAGE_VERSIONS 防漏 | 阶段目录源码相对基线有改动而版本号未递增时警告 | schema 快照门只 hash schema；新增源码-vs-版本一致性检查（U-8） |
-| (e) 删除零残留 + 禁令成测试 | 删除后 `grep N2G_ENGINE`、`chapter-pipeline`、旧 `graph.ts`/`nodes/` 引用必须为零，并写成测试；`maxConcurrency` invoke 禁令也加测试 | 新测试：`stage4-cleanup.test.ts`（断言零引用；注意 `known-defects.test.ts` 的 D1 pin 本身含 `maxConcurrency: 1` invoke 调用——测试须排除 pin 文件自身；队列 `PipelineTaskQueue` 的章节并发参数同名但合法，不在此列） |
+| (a) D3 关闭 | ✅ **已关闭**：`chapter-nodes.ts` 已完整接线 M1–M5；Stage 2b/3 双引擎 parity 通过，Stage 4 已删除旧 `nodes/` 与单体，保留 `parity-graph.test.ts` 对拍黄金快照 `parity-pristine.json` | `parity-graph.test.ts`、`stage-cache-integration.test.ts` |
+| (b) consistency 去留 | ✅ **已明确决策（摘牌）**：旧图与单体原本均默认跳过；决定**章内管线不自动执行跨章一致性审查**（`consistencyReviewNode` 保持显式 `consistencySkipped: true` 占位），跨章审查继续由独立接口 `POST /projects/:id/consistency/run` 承担 | `chapter-nodes.ts:977-981`、`routes/projects.ts` |
+| (c) 缓存键敏感性 | ✅ **已落地**：真实调用新图节点逐字段故障注入（文本/标题/units/RAG/sceneHints/repairContext/styleTemplate/bibleProfiles/model + degraded/fail 策略），断言 cache key 必变化 | `packages/pipeline/src/stages/__test__/stage-cache-key-sensitivity.test.ts` |
+| (d) STAGE_VERSIONS 防漏 | ✅ **已落地**：对 6 阶段 `chapter-stages.ts` + `chapter-nodes.ts` 源码函数体建立 SHA256 快照门（补齐 schema 快照盲区） | `packages/pipeline/src/stages/__test__/stage-source-version-gate.test.ts` + `stage-source-hashes.json` |
+| (e) 删除零残留 + 禁令成测试 | ✅ **已落地**：已删除 `chapter-pipeline.ts`、`capture-parity-baseline.ts`、`graph.ts`、`state.ts`、`nodes/`、`routes/` 与两处 `N2G_ENGINE` 开关；零残留与 `maxConcurrency` invoke 禁令已固化为测试 | `packages/pipeline/src/graph/__test__/stage4-cleanup.test.ts` |
 
 ---
 

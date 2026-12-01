@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **All Novel Can Be Galgame** -- IR-driven AI Visual Novel generation platform. Converts Chinese romance-oriented txt novels into playable visual novel (galgame) experiences via a pipeline that produces a structured Intermediate Representation (VN Script IR), which can then be exported to multiple runtimes (Ren'Py, Web, etc.).
 
-**Status:** Phase 12 complete (visual staging + pipeline stability). Pipeline + Ren'Py export E2E verified. Comprehensive quality audit passed (2026-08-16).
+**Status:** Phase 14 complete (LangGraph pipeline unification Stages 1–4 + pre-freeze hardening; legacy monolithic orchestrator & old `nodes/` removed). Pipeline + Ren'Py export E2E verified.
 
 ## Commands
 
@@ -112,7 +112,7 @@ AI capability tiers:
 
 ## LangGraph Graph Rules (0.2.74 — verified by packages/pipeline/src/graph/__test__/known-defects.test.ts)
 
-The chapter graph (packages/pipeline/src/graph/) is built around MEASURED 0.2.74 behaviors. These rules are tripwired by characterization tests — an upgrade that changes them fails those tests, which is the signal to remove the workaround WITH the upgrade (never mid-migration). **Do not upgrade LangGraph until stage 4 is done.**
+The chapter graph (packages/pipeline/src/graph/) is built around MEASURED 0.2.74 behaviors. These rules are tripwired by characterization tests — an upgrade that changes them fails those tests, which is the signal to remove the workaround WITH the upgrade. **Keep LangGraph pinned to 0.2.74 until a dedicated architecture-optimization pass upgrades or replaces it.**
 
 1. **Every node has exactly ONE exit kind** (plain XOR conditional — never both). 0.2.74 executes both if present (D3).
 2. **Send workers never write the `error` state channel.** Failures go into `sceneResults[sceneId].failed`; the bible_commit fan-in gate promotes the first failure to `state.error` after ALL scenes finished, and clears stale errors from previous attempts. (Error-channel writes proved safe in isolation, but the protocol gives deterministic fan-in bookkeeping — keep it.)
@@ -128,6 +128,8 @@ The per-stage artifact cache (`packages/pipeline/src/stages/stage-cache.ts`) key
 
 - 修改阶段逻辑、输出 schema 或后处理，必须递增 STAGE_VERSIONS 对应阶段版本 (`packages/pipeline/src/stages/types.ts`).
 - Schema drift is tripwired by `packages/pipeline/src/stages/__test__/schema-version-snapshot.test.ts` (hashes in `schema-hashes.json`): a schema change without a version bump fails the test. After bumping, regenerate the snapshot with `UPDATE_SCHEMA_SNAPSHOT=1` and commit it with the change.
+- Stage logic / post-processing drift is tripwired by `packages/pipeline/src/stages/__test__/stage-source-version-gate.test.ts` (`stage-source-hashes.json`): regenerate with `UPDATE_STAGE_SOURCE_SNAPSHOT=1` after bumping `STAGE_VERSIONS`.
+- Key-input completeness is guarded by `packages/pipeline/src/stages/__test__/stage-cache-key-sensitivity.test.ts`, and Stage-4 zero-legacy / `maxConcurrency`-ban invariants by `packages/pipeline/src/graph/__test__/stage4-cleanup.test.ts`.
 
 ## Evidence File Retention (I3, 2026-10-09)
 
@@ -151,9 +153,9 @@ Parse-failure 证据文件（两处产生者，均在 `data/projects/{pid}/logs/
 - Dialogue retention >= 95%; non-original text <= 5%
 - Three-level state machines: Project / Chapter / Scene
 - Hybrid storage: SQLite indexes + filesystem content
-- Chapter IDs are project-scoped: `{projectId}_chapter_{index}` (avoids global UNIQUE conflicts). Note the layering: the L0 structure agent emits bare `chapter_0001`, and the orchestrator (`apps/api/src/orchestrator/chapter-pipeline.ts`) prefixes the projectId when persisting. `formatChapterId()` in `packages/core/src/constants/ids.ts` is currently unused — don't assume it's the source of IDs.
+- Chapter IDs are project-scoped: `{projectId}_chapter_{index}` (avoids global UNIQUE conflicts). Note the layering: the L0 structure agent emits bare `chapter_0001`, and the chapter import route (`apps/api/src/routes/projects.ts`) prefixes the projectId when persisting. `formatChapterId()` in `packages/core/src/constants/ids.ts` is currently unused — don't assume it's the source of IDs.
 - RAG data must be project-scoped via `projectId` filter on every consumer (prevents cross-project pollution)
-- Dual pipeline: LangGraph (primary) + monolithic orchestrator (legacy) share the same SQLite DB
+- Unified pipeline: single LangGraph engine (`packages/pipeline/src/graph/chapter-graph.ts` via `apps/api/src/orchestrator/run-chapter-graph.ts` and `PipelineTaskQueue`); legacy monolithic `chapter-pipeline.ts` and old `nodes/` were deleted in Stage 4. Intra-chapter `consistency_review` is an explicit pass-through (`consistencySkipped: true`); cross-chapter review runs via `POST /projects/:id/consistency/run`.
 
 ## Design Documents
 

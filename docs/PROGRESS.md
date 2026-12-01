@@ -1447,6 +1447,33 @@ apps/workbench       ✅ vite build
 
 ---
 
+## Phase 14: LangGraph 管线统一迁移（Stage 1–4）与 Pre-Freeze 加固 ✅
+
+**整体状态:** 已完成（分支 `feature/langgraph-unify`）  
+**日期:** 2026-10-03 ~ 2026-12-01  
+
+### 14.1 IR v1.1 统一与 Stage 1–3 迁移（`082bd93` ~ `7f2eca3`）
+- **IR v1.1 升级 (`082bd93`)**：将生产已有输出 `action` 与 `scene_description` 正式纳入 `@novel2gal/ir` Zod Schema（10 种 step 类型），并附带真实语料回环测试 `packages/ir/src/__test__/corpus.test.ts`。
+- **Stage 1 (`071d659`)**：抽离编排器无关的纯阶段函数 `packages/pipeline/src/stages/chapter-stages.ts`（`runNarrativeStage` / `runAttributionStage` / `runSegmentationStage` / `runSceneFixup` / `runVNMappingStage` / `runFidelityStage` / `runVisualPromptStage`）。
+- **Stage 2a/2b/2c (`92f931e` → `c29d830` → `0efc090`)**：落地 LangGraph `0.2.74` 全章图 `chapter-graph.ts`（`Send` 场景扇出、`Semaphore` 并发控制、`bible_commit` 串行写锁、独立 `checkpoints.db` + `CheckpointManager`、`ChapterWatchdog`、`PendingProposalStore` 跨章合并、S1–S11b 补充与 429 双预算重试收敛）。
+- **Stage 3 (`17de82d` / `7f2eca3`)**：落地 `withStageCache`（`{stage, stageVersion, inputHash, promptHash, model}`）、`STAGE_VERSIONS` 与 `schema-hashes.json` 快照门、题材 `detect-once` 持久化、`run-manifest` 与 `smoke:dry` 三轮收敛门。
+
+### 14.2 10-07 事故处置与 Pre-Freeze 加固（`0374b53` ~ `d1f0257`）
+- **H3 数据卫生 (`0374b53` / `357eb4a`)**：停止 Git 追踪运行时 SQLite 数据库，加入 CI 门禁与 `git-hygiene.test.ts`。
+- **DB 完整性门与超时策略 (`a8fe8d1` / `eaaef76`)**：API 启动前只读 `PRAGMA quick_check` + 三件套自动备份（保留 3 份）+ `/health` 状态报告；`/progress` SSE 豁免全局超时并每 20s 发送心跳。
+- **解析容错与软失败修复 (`c459edb` / `f14e4b3` / `d1f0257`)**：attribution 逐单元修复与阈值控制、`MAX_CHARS` 单一常量导出、GBK/中文文件名上传修复、统一 `_isChapterSuccess` 判定避免软失败误标 `chapter_ready`、三层证据文件保留策略（`pruneEvidenceFiles`：成功即清 / 每章每阶段留 3 份 / 项目 logs 上限 50MB）。
+
+### 14.3 Stage 4 收口与 Legacy 移除
+- **前置门 (a)–(e) 全部落地**：
+  - (a) 确认新图 `chapter-nodes.ts` M1–M5 接线完整，保留 `parity-graph.test.ts` 对拍黄金基线 `parity-pristine.json`；
+  - (b) 明确摘牌决策：章内管线保持 `consistency_review` 显式 skipped（与原双轨默认行为一致），跨章审查继续通过 `POST /projects/:id/consistency/run` 触发；
+  - (c) 新增 `stage-cache-key-sensitivity.test.ts`（逐阶段全输入字段敏感性与 `degraded`/`fail` 策略校验）；
+  - (d) 新增 `stage-source-version-gate.test.ts` + `stage-source-hashes.json`（阶段实现逻辑与后处理源码版本防漏门）；
+  - (e) 新增 `stage4-cleanup.test.ts`（零 legacy 引用扫描 + LangGraph `maxConcurrency` invoke 禁令校验）。
+- **删除双轨代码**：迁出 `createDefaultConfig` 与 `AgentModelConfig` 至 `apps/api/src/orchestrator/project-config.ts`，移除 `task-queue.ts` 与 `routes/projects.ts` 中的 `N2G_ENGINE` 分支，删除 `chapter-pipeline.ts`、`capture-parity-baseline.ts`、`packages/pipeline/src/{graph.ts, state.ts, nodes/, routes/}`，全仓收敛至单一管线引擎。
+
+---
+
 ## 文档归档说明（2026-10-02）
 
 `docs/` 已按类别归档（索引见 [`docs/README.md`](file:///D:/Project/novel2glagame/docs/README.md)）：

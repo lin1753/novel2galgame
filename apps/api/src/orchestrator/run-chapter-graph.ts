@@ -11,23 +11,20 @@ import { PendingProposalStore } from "@novel2gal/pipeline";
 import { createRunAccumulator, writeRunManifestSafe } from "@novel2gal/pipeline";
 import type { ChapterRunManifest } from "@novel2gal/pipeline";
 import type { CacheMissDiagnosis } from "@novel2gal/pipeline/stages/stage-cache";
-import type { AgentModelConfig } from "../orchestrator/chapter-pipeline.js";
+import type { AgentModelConfig } from "./project-config.js";
 
 /**
- * runChapterWithGraph — the graph-engine entry point (stage 2c, single entry).
+ * runChapterWithGraph — the unified LangGraph chapter-engine entry point.
  *
  * Responsibilities (maintainer spec 2c-1/2c-2):
  * - write the chapter source to disk BEFORE the graph runs (the graph's seed
- *   node only verifies the path — no dual semantics with monolithic);
+ *   node only verifies the path);
  * - mint the runId, build the per-run thread_id projectId:chapterId:runId;
  * - construct ChapterGraphDeps (provider routing, scene concurrency, RAG,
  *   repos, pending store, abort signal, progress → SSE);
  * - bookkeep the thread lifecycle in the CheckpointManager
  *   (running → succeeded|failed|cancelled|waiting_review), immediate
  *   cleanup on success/cancel, retention on failure (reaper sweep at start).
- *
- * The ENGINE env switch (graph|legacy, default graph) lives in the task
- * queue call site, not here — this function IS the graph engine.
  */
 
 export interface RunChapterGraphOptions {

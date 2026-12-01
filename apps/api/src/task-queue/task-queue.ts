@@ -9,20 +9,11 @@
  */
 
 import type { LLMProvider, LLMRequestOptions } from "@novel2gal/providers";
-import { runChapterPipeline, type AgentModelConfig } from "../orchestrator/chapter-pipeline.js";
+import type { AgentModelConfig } from "../orchestrator/project-config.js";
 import { runChapterWithGraph } from "../orchestrator/run-chapter-graph.js";
 import { ChapterWatchdog, WATCHDOG_TIMEOUT_MARKER } from "../orchestrator/chapter-watchdog.js";
 import { errorSummary } from "./error-format.js";
-
-/**
- * 2c ENGINE switch: "graph" (default) routes through the LangGraph chapter
- * graph; "legacy" keeps the monolithic orchestrator. Exists for rollback and
- * A/B comparison during migration — REMOVED together with the monolithic
- * engine at stage 4 (maintainer spec 2c-1).
- */
-const ENGINE: "graph" | "legacy" =
-  process.env.N2G_ENGINE === "legacy" ? "legacy" : "graph";
-import type { ProjectState, SceneState } from "@novel2gal/core";
+import type { ProjectState } from "@novel2gal/core";
 import type { createDatabase } from "@novel2gal/storage";
 import {
   SceneRepository,
@@ -646,9 +637,9 @@ export class PipelineTaskQueue {
    * - outcome "cancelled"         → the .then returns early BEFORE calling
    *   this (cancel() already owns the chapter) — defensive false here is
    *   unreachable; kept explicit for exhaustiveness.
-   * - outcome undefined (legacy)   → true (legacy path has no outcome
-   *   channel; success = resolved without throwing. Legacy is the stage-4
-   *   deletion target — behavior preserved as-is until then).
+   * - outcome undefined           → defensive true (if a mock/custom runner
+   *   omits outcome, treat resolved-without-throw as success; graph runs
+   *   always populate outcome).
    */
   private _isChapterSuccess(result: any): boolean {
     const outcome = result?.outcome as string | undefined;
@@ -1008,72 +999,42 @@ export class PipelineTaskQueue {
       });
     };
 
-    // 2c ENGINE switch: graph (default) or legacy monolithic. The graph path
-    // writes the source file itself (single semantics — the queue passes the
-    // chapter TEXT; the monolithic path keeps its own write for parity).
-    if (ENGINE === "graph") {
-      const result = await runChapterWithGraph({
-        dataDir: this.dataDir,
-        project: this.project,
-        chapterId: chapter.chapterId,
-        chapterIndex: chapter.index,
-        chapterTitle: chapter.title,
-        chapterText,
-        provider,
-        model: this.model,
-        agentModels: this.agentModels,
-        signal,
-        onProgress: progressCallback,
-        sceneRepo: this.sceneRepo,
-        rag: this.rag,
-        reviewMode: this.reviewMode ?? false,
-        // I1: queue-level fallback policy (default allow). Tests pin fail.
-        fallbackPolicy: this.fallbackPolicy,
-        onWaitingReview: () => this.watchdogs.get(chapter.chapterId)?.pause(),
-        // W2: attempt number → stage ctx → parse-failure evidence file names.
-        attempt,
-      });
-      return {
-        chapterId: result.chapterId,
-        sceneCount: result.sceneCount,
-        fidelityResults: Object.values((result.state as any).sceneResults ?? {}),
-        characters: (result.state as any).characters ?? [],
-        // I1: the graph engine's terminal outcome travels with the result so
-        // the queue's .then can judge success via _isChapterSuccess — the
-        // graph RESOLVES with outcome:"failed"/"cancelled"/"waiting_review"
-        // instead of throwing (recovery-protocol semantics), and the old
-        // shape dropped the outcome entirely.
-        outcome: result.outcome,
-        // state.error text for the soft-failure throw (outcome:"failed" only;
-        // undefined otherwise — never a null that stringifies into messages).
-        graphError: (result.state as any)?.error ?? undefined,
-        manifest: result.manifest,
-      };
-    }
-
-    const result = await runChapterPipeline(
-      this.dataDir,
-      this.project,
-      chapter.index,
-      chapter.title,
+    const result = await runChapterWithGraph({
+      dataDir: this.dataDir,
+      project: this.project,
+      chapterId: chapter.chapterId,
+      chapterIndex: chapter.index,
+      chapterTitle: chapter.title,
       chapterText,
       provider,
-      this.model,
-      progressCallback,
-      this.agentModels,
-      (scene: SceneState, sceneIndex: number) => {
-        try { this.sceneRepo.create(scene, sceneIndex); } catch {}
-      },
-      chapter.chapterId,
-      (chId: string, flags: any) => { try { this.chapterRepo?.updateFlags(chId, flags); } catch {} },
+      model: this.model,
+      agentModels: this.agentModels,
       signal,
-      this.db,
-      undefined,
-      this.sceneRepo,
-      this.rag,
-    );
-
-    return result;
+      onProgress: progressCallback,
+      sceneRepo: this.sceneRepo,
+      rag: this.rag,
+      reviewMode: this.reviewMode ?? false,
+      // I1: queue-level fallback policy (default allow). Tests pin fail.
+      fallbackPolicy: this.fallbackPolicy,
+      onWaitingReview: () => this.watchdogs.get(chapter.chapterId)?.pause(),
+      // W2: attempt number → stage ctx → parse-failure evidence file names.
+      attempt,
+    });
+    return {
+      chapterId: result.chapterId,
+      sceneCount: result.sceneCount,
+      fidelityResults: Object.values((result.state as any).sceneResults ?? {}),
+      characters: (result.state as any).characters ?? [],
+      // I1: the graph engine's terminal outcome travels with the result so
+      // the queue's .then can judge success via _isChapterSuccess — the
+      // graph RESOLVES with outcome:"failed"/"cancelled"/"waiting_review"
+      // instead of throwing (recovery-protocol semantics).
+      outcome: result.outcome,
+      // state.error text for the soft-failure throw (outcome:"failed" only;
+      // undefined otherwise — never a null that stringifies into messages).
+      graphError: (result.state as any)?.error ?? undefined,
+      manifest: result.manifest,
+    };
   }
 
   private _checkDone() {

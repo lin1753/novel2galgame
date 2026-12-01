@@ -56,8 +56,8 @@ import {
  *      `stages/__test__/degraded-detectors.test.ts` (production zero import),
  *   4. propagates aborts (which agents rethrow by contract).
  *
- * The stage-level dead fallbacks in chapter-pipeline.ts are flagged for the
- * stage-4 deletion list.
+ * Stage-level duplicate fallbacks were retired together with the legacy
+ * monolithic orchestrator in Stage 4; only these stage functions remain.
  */
 
 function assertNotAborted(ctx: StageCtx): void {

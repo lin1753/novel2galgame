@@ -1,15 +1,5 @@
 /**
- * Stage-1 acceptance: replay-parity harness.
- *
- * Strategy (agreed): BEFORE refactoring, capture the current monolithic
- * pipeline's artifact snapshot under a scripted (recorded) LLM; after the
- * refactor (monolithic calling stage functions), re-run and diff. No tokens.
- *
- * This file contains the shared runner used by both capture and compare:
- *   - builds a temp project on disk (tmp dir under data/, cleaned on exit)
- *   - runs runChapterPipeline with a ScriptedProvider (identical script)
- *   - writes a normalized snapshot of every artifact the pipeline produces
- *     to a target JSON file
+ * Replay-parity harness: shared ScriptedProvider script and disk snapshot tools.
  *
  * Normalization: timestamps, random ids (uuid/rand), and ordering-insensitive
  * maps are canonicalized so two runs differ ONLY by real behavior changes.
@@ -84,7 +74,7 @@ export function diffSnapshots(a: Record<string, unknown>, b: Record<string, unkn
   return diffs;
 }
 
-/** Minimal DB stub for runChapterPipeline (in-memory tasks table). */
+/** Minimal DB stub for tests/replay (in-memory tasks table). */
 export function fakeDb() {
   const rows: any[] = [];
   return {

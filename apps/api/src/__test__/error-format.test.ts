@@ -104,9 +104,8 @@ describe("错误截断模式扫描门(W4 验收 4)", () => {
   it("projects.ts 中 SSE/DB 错误路径使用 errorSummary helper", () => {
     const src = fs.readFileSync(PROJECTS_TS, "utf-8");
     expect(src).toContain('import { errorSummary } from "../task-queue/error-format.js"');
-    // 两处 SSE 摘要失败路径(queue .then else 分支 + legacy invoke 失败分支)
+    // queue .then else 分支 SSE 摘要失败路径（legacy invoke 分支已于 Stage 4 移除）
     expect(src).toContain("const summary = errorSummary(full);");
-    expect(src).toContain("const errSummary = errorSummary(errMsg);");
   });
 
   it("task-queue.ts 不含错误消息截断(helper 文件内的实现除外)", () => {

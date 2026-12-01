@@ -4,10 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { CheckpointManager } from "../../graph/checkpoint-manager.js";
 import { runChapterWithGraph } from "../../../../../apps/api/src/orchestrator/run-chapter-graph.js";
-import {
-  runChapterPipeline,
-  createDefaultConfig,
-} from "../../../../../apps/api/src/orchestrator/index.js";
+import { createDefaultConfig } from "../../../../../apps/api/src/orchestrator/index.js";
 import { writeCharacterProfiles } from "@novel2gal/storage";
 import {
   ScriptedProvider,
@@ -36,11 +33,8 @@ import { readRunManifest } from "../run-manifest.js";
  * uses an independent tmp dataDir (fresh CheckpointManager per test), so
  * tests never pollute each other — no clearStageCache helper needed.
  *
- * Engine: T3/T4/T7/T10 run the GRAPH engine via runChapterWithGraph (the
- * primary path); T11 runs graph + legacy side by side for ENGINE parity.
- * Legacy is invoked with the parity-graph.test.ts positional-arg pattern
- * (16 positional args + trailing rag), with existingChapterId pinned to the
- * fixture chapterId so sceneIds prefix identically on both engines.
+ * Engine: T3/T4/T7/T10/T11 run the unified GRAPH engine via
+ * runChapterWithGraph (legacy monolithic engine was removed in Stage 4).
  *
  * Pre-seeded character_profiles.json (both fixture characters with locked
  * baselines) in EVERY test: the visual-prompt stage hashes the assembled
@@ -254,16 +248,6 @@ function sceneRepoStub(): any {
   };
 }
 
-function fakeDb(): any {
-  return {
-    prepare: () => ({
-      get: () => undefined,
-      run: () => ({ changes: 0 }),
-      all: () => [],
-    }),
-  };
-}
-
 async function withEnv(
   tag: string,
   fn: (env: { dataDir: string; cm: CheckpointManager }) => Promise<void>,
@@ -302,31 +286,6 @@ function runGraph(
     sceneRepo: sceneRepoStub(),
     rag: opts.rag,
   });
-}
-
-function runLegacy(
-  dataDir: string,
-  opts: { text: string; provider: any; rag?: any },
-): Promise<any> {
-  return runChapterPipeline(
-    dataDir,
-    makeProject(),
-    0,
-    FIXTURE_CHAPTER.chapterTitle,
-    opts.text,
-    opts.provider,
-    MODEL,
-    undefined,
-    undefined,
-    undefined,
-    CHAPTER,
-    () => {},
-    undefined,
-    fakeDb(),
-    undefined,
-    sceneRepoStub(),
-    opts.rag,
-  );
 }
 
 function metaKeyAt(artifactPath: string): string {
@@ -517,61 +476,45 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
     });
   }, 60_000);
 
-  it("T11: ENGINE parity — graph vs legacy second-run stats equal, artifacts semantically equal", async () => {
+  it("T11: graph cold-vs-warm determinism — second run full cache hit & artifacts identical across fresh runs", async () => {
     const scriptV1 = () => buildScript(FIXTURE_NARRATIVE, FIXTURE_ATTRIBUTION);
 
-    const runEngineTwice = async (
-      tag: "graph" | "legacy",
+    const runTwice = async (
       dataDir: string,
-      cm: CheckpointManager | null,
+      cm: CheckpointManager,
     ): Promise<void> => {
       for (let i = 0; i < 2; i++) {
         const provider = new ScriptedProvider(scriptV1());
-        if (tag === "graph") {
-          const r = await runGraph(dataDir, cm!, {
-            text: TEXT_V1,
-            provider,
-          });
-          expect(r.outcome).toBe("succeeded");
-        } else {
-          const r = await runLegacy(dataDir, { text: TEXT_V1, provider });
-          expect(r.sceneCount).toBe(2);
-        }
+        const r = await runGraph(dataDir, cm, {
+          text: TEXT_V1,
+          provider,
+        });
+        expect(r.outcome).toBe("succeeded");
       }
     };
 
-    const graphDir = fs.mkdtempSync(path.join(os.tmpdir(), "n2g-t11-graph-"));
-    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), "n2g-t11-legacy-"));
-    seedProfiles(graphDir);
-    seedProfiles(legacyDir);
+    const dirA = fs.mkdtempSync(path.join(os.tmpdir(), "n2g-t11-a-"));
+    const dirB = fs.mkdtempSync(path.join(os.tmpdir(), "n2g-t11-b-"));
+    seedProfiles(dirA);
+    seedProfiles(dirB);
     try {
-      const cm = new CheckpointManager({
-        dir: path.join(graphDir, "config"),
-      });
+      const cmA = new CheckpointManager({ dir: path.join(dirA, "config") });
+      const cmB = new CheckpointManager({ dir: path.join(dirB, "config") });
       try {
-        await runEngineTwice("graph", graphDir, cm);
-        await runEngineTwice("legacy", legacyDir, null);
+        await runTwice(dirA, cmA);
+        await runTwice(dirB, cmB);
       } finally {
-        try {
-          cm.close();
-        } catch {
-          /* best effort */
-        }
+        try { cmA.close(); } catch { /* best effort */ }
+        try { cmB.close(); } catch { /* best effort */ }
       }
 
-      // Second runs were full hits on both engines: stats equal…
-      const manG = readManifest(graphDir);
-      const manL = readManifest(legacyDir);
-      expect(manG).toEqual({ stagesRun: 0, stagesCached: 9 });
-      expect(manL).toEqual(manG);
+      // Second runs were full hits on both independent workspaces: stats equal…
+      const manA = readManifest(dirA);
+      const manB = readManifest(dirB);
+      expect(manA).toEqual({ stagesRun: 0, stagesCached: 9 });
+      expect(manB).toEqual(manA);
 
-      // …and artifacts semantically identical (on-disk layout may differ;
-      // comparison is parse-then-canonicalize, so key order/whitespace never
-      // matters; volatile sidecars like run-manifest timestamps excluded).
-      // Volatile fields (reviewedAt/updatedAt/lockedAt + ISO strings) are
-      // normalized via the 2b parity convention (replay.ts normalizeForDiff):
-      // two engines running at different wall-clock times MUST NOT differ
-      // on timestamps alone.
+      // …and artifacts semantically identical after volatile timestamp normalization.
       const relArtifacts = [
         path.join("chapters", CHAPTER, "narrative_units.json"),
         path.join("chapters", CHAPTER, "attributed_units.json"),
@@ -583,26 +526,16 @@ describe("stage-cache integration (T3/T4/T7/T10/T11)", () => {
         ]),
       ];
       for (const rel of relArtifacts) {
-        const a = JSON.parse(
-          fs.readFileSync(
-            path.join(graphDir, "projects", PROJ, rel),
-            "utf-8",
-          ),
-        );
-        const b = JSON.parse(
-          fs.readFileSync(
-            path.join(legacyDir, "projects", PROJ, rel),
-            "utf-8",
-          ),
-        );
+        const a = JSON.parse(fs.readFileSync(path.join(dirA, "projects", PROJ, rel), "utf-8"));
+        const b = JSON.parse(fs.readFileSync(path.join(dirB, "projects", PROJ, rel), "utf-8"));
         expect(
           stableStringify(normalizeForDiff(a)),
-          `artifact parity: ${rel}`,
+          `artifact determinism: ${rel}`,
         ).toBe(stableStringify(normalizeForDiff(b)));
       }
     } finally {
-      fs.rmSync(graphDir, { recursive: true, force: true });
-      fs.rmSync(legacyDir, { recursive: true, force: true });
+      fs.rmSync(dirA, { recursive: true, force: true });
+      fs.rmSync(dirB, { recursive: true, force: true });
     }
   }, 120_000);
 });

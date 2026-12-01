@@ -31,9 +31,8 @@ import {
 } from "@novel2gal/storage";
 import { runStructureAgent, runConsistencyReviewAgent } from "@novel2gal/agents";
 import type { ChapterConsistencyData } from "@novel2gal/agents";
-import { runChapterPipeline, createDefaultConfig } from "../orchestrator/index.js";
-import type { AgentModelConfig } from "../orchestrator/chapter-pipeline.js";
-import { buildChapterPipelineGraph, PendingProposalStore } from "@novel2gal/pipeline";
+import { createDefaultConfig, type AgentModelConfig } from "../orchestrator/index.js";
+import { PendingProposalStore } from "@novel2gal/pipeline";
 import { config, resolveModelConfig } from "../config/index.js";
 import { FetchLLMProvider } from "@novel2gal/providers";
 import type { LLMProvider } from "@novel2gal/providers";
@@ -462,175 +461,82 @@ export function createProjectRoutes(
     // Return immediately, run pipeline in background
     res.json({ chapterId: cid, status: "started", message: "管线已启动" });
 
-    const onProgress = (stage: string, message: string, extra?: { sceneId?: string; sceneIndex?: number; sceneCount?: number }) => {
-      broadcastProgress({ projectId: pid, chapterId: cid, stage, status: "progress", message, sceneId: extra?.sceneId, sceneIndex: extra?.sceneIndex, sceneCount: extra?.sceneCount });
-    };
-
-    // 2c ENGINE switch: graph (default) routes through PipelineTaskQueue →
-    // runChapterWithGraph (checkpoints, per-run thread, watchdog at 2c-5);
-    // legacy keeps the old direct LangGraph invoke below for rollback.
-    const ENGINE: "graph" | "legacy" = process.env.N2G_ENGINE === "legacy" ? "legacy" : "graph";
-    if (ENGINE === "graph") {
-      const { PipelineTaskQueue } = await import("../task-queue/task-queue.js");
-      const queue = new PipelineTaskQueue({
-        dataDir: config.dataDir,
-        project,
-        provider,
-        model,
-        maxConcurrency: 1,
-        sceneRepo,
-        chapterRepo,
-        db,
-        rag,
-      });
-      queue.onProgress = (event) => {
-        broadcastProgress({
-          projectId: pid,
-          chapterId: event.chapterId,
-          chapterIndex: event.chapterIndex,
-          sceneId: (event as any).sceneId,
-          sceneIndex: (event as any).sceneIndex,
-          sceneCount: (event as any).sceneCount,
-          stage: event.stage,
-          status: event.status as any,
-          message: event.message,
-          // W1: last reached stage rides the chapter_failed event (the
-          // frontend failure list reads it); undefined elsewhere.
-          lastStage: (event as any).lastStage,
-          evidencePath: (event as any).evidencePath,
-          // Stage-3 Phase 4: chapter stats ride the completed event's data
-          // (only that event carries them; all other events leave data empty).
-          ...(event.stage === "completed"
-            ? {
-                data: {
-                  stagesRun: (event as any).stagesRun,
-                  stagesCached: (event as any).stagesCached,
-                  stagesDegraded: (event as any).stagesDegraded,
-                  tokens: (event as any).tokens,
-                },
-              }
-            : {}),
-        });
-      };
-      // Single-chapter queue: enqueue and await; SSE carries the lifecycle.
-      queue
-        .enqueue([{ chapterId: cid, index: chapter.index, title: chapter.title }])
-        .then(() => {
-          if (queue.successCount > 0) {
-            broadcastProgress({ projectId: pid, chapterId: cid, stage: "completed", status: "completed" });
-          } else {
-            // W2 truncation fix (ch1 lesson): pipeline_runs.error_message is
-            // TEXT — store the FULL failure detail from the queue (summary in
-            // SSE, full text in the DB), never a generic/sliced message.
-            const full = queue.getChapterLastErrorFull(cid)
-              ?? queue.getChapterLastError(cid)
-              ?? "Chapter pipeline failed (see retry/failed events)";
-            const summary = errorSummary(full);
-            broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: "failed", message: summary });
-            chapterRepo.updateStatus(cid, "failed");
-            db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
-              .run("failed", now(), full, runId);
-          }
-        })
-        .catch((err: any) => {
-          const msg = err?.message ?? String(err);
-          const isCancelled = ac.signal.aborted || msg.includes("ABORTED");
-          broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: isCancelled ? "cancelled" : "failed", message: msg });
-          chapterRepo.updateStatus(cid, isCancelled ? "cancelled" : "failed");
-          // Full text into the DB row (TEXT column — the 500-char slice hid
-          // zod issue paths in the ch1 incident).
-          db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
-            .run(isCancelled ? "cancelled" : "failed", now(), msg, runId);
-        })
-        .finally(() => {
-          if (runningPipelines.get(cid) === ac) runningPipelines.delete(cid);
-        });
-      return;
-    }
-
-    // ── legacy path (old direct LangGraph invoke; removed at stage 4) ──
-    let knownCharacters: any[] = [];
-    if (rag) {
-      try {
-        // Scope to this project — the RAG store is shared across all novels
-        const charDetails = await rag.knowledgeStore.characters.listCharacterDetails(pid);
-        knownCharacters = charDetails.map((c: any) => ({
-          characterId: c.characterId,
-          canonicalName: c.canonicalName,
-          aliases: c.aliases ?? [],
-        }));
-      } catch {}
-    }
-
-    // Run LangGraph pipeline asynchronously
-    const graph = buildChapterPipelineGraph();
-    const initialState = {
-      projectId: pid,
-      chapterId: cid,
-      chapterTitle: chapter.title,
-      chapterText,
+    // Single-chapter run routes through PipelineTaskQueue → runChapterWithGraph
+    // (checkpoints, per-run thread, watchdog, retry & SSE progress).
+    const { PipelineTaskQueue } = await import("../task-queue/task-queue.js");
+    const queue = new PipelineTaskQueue({
       dataDir: config.dataDir,
+      project,
       provider,
-      defaultModel: model,
-      modelConfig: agentModels ?? {},
-      signal: ac.signal,
-      db,
+      model,
+      maxConcurrency: 1,
       sceneRepo,
+      chapterRepo,
+      db,
       rag,
-      knownCharacters,
-      autoRunVisualPrompt: project.config.autoRunVisualPrompt !== false,
-      autoRunConsistencyReview: project.config.autoRunConsistencyReview !== false,
-      onProgress: (stage: string, message: string, extra?: { sceneId?: string; sceneIndex?: number; sceneCount?: number }) => {
-        broadcastProgress({ projectId: pid, chapterId: cid, stage, status: "progress", message, sceneId: extra?.sceneId, sceneIndex: extra?.sceneIndex, sceneCount: extra?.sceneCount });
-      },
-      onChapterFlags: (chId: string, flags: any) => {
-        try { chapterRepo.updateFlags(chId, flags); } catch {}
-      },
-      onSceneCreated: (scene: any, idx: number) => {
-        try { sceneRepo.create(scene, idx); } catch {}
-      },
-    };
-
-    // Stream graph execution
-    graph.invoke(initialState, {
-      configurable: { thread_id: `${pid}_${cid}`, rag },
-      signal: ac.signal,
-    }).then(async (finalState: any) => {
-      // Pipeline nodes report failures via state.error instead of throwing, so
-      // invoke() resolves normally — a failed/cancelled run must NOT be marked ready
-      const errMsg = finalState?.error ?? null;
-      if (errMsg) {
-        const isCancelled = String(errMsg).includes("ABORTED");
-        // W2 truncation fix: SSE carries the 150-char SUMMARY (ch1 lesson —
-        // the DB keeps the full text); DB rows are TEXT — full message, no slice.
-        const errSummary = errorSummary(errMsg);
-        broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: isCancelled ? "cancelled" : "failed", message: errSummary });
-        chapterRepo.updateStatus(cid, isCancelled ? "cancelled" : "failed");
-        db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
-          .run(isCancelled ? "cancelled" : "failed", now(), String(errMsg), runId);
-        console.error(`[LangGraph] ${cid} ended with error: ${errSummary}`);
-        return;
-      }
-
-      const sceneCount = finalState?.segmentationResult?.scenes?.length ?? 0;
-
-      broadcastProgress({ projectId: pid, chapterId: cid, stage: "completed", status: "completed" });
-      chapterRepo.updateStatus(cid, "chapter_ready");
-      db.prepare("UPDATE pipeline_runs SET status='completed', finished_at=? WHERE run_id=?")
-        .run(now(), runId);
-      console.log(`[LangGraph] ${cid} completed: ${sceneCount} scenes`);
-    }).catch((err: any) => {
-      const msg = err?.message ?? String(err);
-      const isCancelled = msg.includes("ABORTED");
-      broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: "failed", message: msg });
-      chapterRepo.updateStatus(cid, isCancelled ? "cancelled" : "failed");
-      db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
-        .run(isCancelled ? "cancelled" : "failed", now(), msg, runId);
-      console.error(`[LangGraph] ${cid} ${isCancelled ? "cancelled" : 'failed'}:`, msg);
-    }).finally(() => {
-      // Only remove our own controller — a concurrent re-run may have replaced it
-      if (runningPipelines.get(cid) === ac) runningPipelines.delete(cid);
     });
+    queue.onProgress = (event) => {
+      broadcastProgress({
+        projectId: pid,
+        chapterId: event.chapterId,
+        chapterIndex: event.chapterIndex,
+        sceneId: (event as any).sceneId,
+        sceneIndex: (event as any).sceneIndex,
+        sceneCount: (event as any).sceneCount,
+        stage: event.stage,
+        status: event.status as any,
+        message: event.message,
+        // W1: last reached stage rides the chapter_failed event (the
+        // frontend failure list reads it); undefined elsewhere.
+        lastStage: (event as any).lastStage,
+        evidencePath: (event as any).evidencePath,
+        // Stage-3 Phase 4: chapter stats ride the completed event's data
+        // (only that event carries them; all other events leave data empty).
+        ...(event.stage === "completed"
+          ? {
+              data: {
+                stagesRun: (event as any).stagesRun,
+                stagesCached: (event as any).stagesCached,
+                stagesDegraded: (event as any).stagesDegraded,
+                tokens: (event as any).tokens,
+              },
+            }
+          : {}),
+      });
+    };
+    // Single-chapter queue: enqueue and await; SSE carries the lifecycle.
+    queue
+      .enqueue([{ chapterId: cid, index: chapter.index, title: chapter.title }])
+      .then(() => {
+        if (queue.successCount > 0) {
+          broadcastProgress({ projectId: pid, chapterId: cid, stage: "completed", status: "completed" });
+        } else {
+          // W2 truncation fix (ch1 lesson): pipeline_runs.error_message is
+          // TEXT — store the FULL failure detail from the queue (summary in
+          // SSE, full text in the DB), never a generic/sliced message.
+          const full = queue.getChapterLastErrorFull(cid)
+            ?? queue.getChapterLastError(cid)
+            ?? "Chapter pipeline failed (see retry/failed events)";
+          const summary = errorSummary(full);
+          broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: "failed", message: summary });
+          chapterRepo.updateStatus(cid, "failed");
+          db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
+            .run("failed", now(), full, runId);
+        }
+      })
+      .catch((err: any) => {
+        const msg = err?.message ?? String(err);
+        const isCancelled = ac.signal.aborted || msg.includes("ABORTED");
+        broadcastProgress({ projectId: pid, chapterId: cid, stage: "failed", status: isCancelled ? "cancelled" : "failed", message: msg });
+        chapterRepo.updateStatus(cid, isCancelled ? "cancelled" : "failed");
+        // Full text into the DB row (TEXT column — the 500-char slice hid
+        // zod issue paths in the ch1 incident).
+        db.prepare("UPDATE pipeline_runs SET status=?, finished_at=?, error_message=? WHERE run_id=?")
+          .run(isCancelled ? "cancelled" : "failed", now(), msg, runId);
+      })
+      .finally(() => {
+        if (runningPipelines.get(cid) === ac) runningPipelines.delete(cid);
+      });
   });
 
   // POST /projects/:id/chapters/:chapterId/cancel — Cancel a running pipeline

@@ -77,8 +77,10 @@ describe("retry multiplication audit (S10, zero-token)", () => {
     expect(fp).toContain("N2G_429_MAX_WAIT_MS");
     expect(fp).toContain("429 budget exceeded (waited");
     expect(fp).toContain("120_000");
-    const cp = readTree("apps/api/src/orchestrator/chapter-pipeline.ts");
-    expect(cp).not.toContain("async function withRetry");
+    const cn = readTree("packages/pipeline/src/graph/chapter-nodes.ts");
+    expect(cn).not.toContain("async function withRetry");
+    const cs = readTree("packages/pipeline/src/stages/chapter-stages.ts");
+    expect(cs).not.toContain("async function withRetry");
     const vm = readTree("packages/agents/src/vn-mapping/vn-mapping-agent.ts");
     expect(vm).not.toContain("is429");
   });
