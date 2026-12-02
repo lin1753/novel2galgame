@@ -42,3 +42,25 @@ data/test_image_experiments/
 data_archive/
 data/temp/
 *.sqlite
+
+# Local training datasets/scripts & archived historical docs (kept locally, untracked from git)
+/xl/
+/AGENTS.md
+/docs/PROGRESS.md
+/docs/handovers/
+/docs/audits/
+/docs/superpowers/
+/docs/research/
+/docs/training/PR_DESCRIPTION.md
+/docs/plans/character-bible-plan.md
+/docs/plans/issue-tracker-rag-frontend.md
+/docs/plans/phase12-visual-staging-plan.md
+/docs/plans/pipeline-stability-visual-quality-optimization-plan.md
+/docs/design/700+恋爱向txt小说的数据治理与评测方案.txt
+/docs/design/Agent协作工作流与状态流转设计.txt
+/docs/design/AI能力分层与模型路由方案.txt
+/docs/design/MVP范围与里程碑拆解.txt
+/docs/design/MVP功能清单与优先级排期.txt
+/docs/design/P0研发任务拆解.txt
+/docs/design/本地工作台产品信息架构与页面流程.txt
+/docs/design/项目目录结构与数据结构草案.txt

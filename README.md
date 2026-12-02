@@ -142,9 +142,8 @@ packages/
   export/       Ren'Py 商业工程生成器 (ATL 演出 + 樱花浅色主题 GUI)
   runtime/      浏览器 Web 视觉小说播放引擎
   evaluation/   Agent 准确率与回归评测框架
-docs/           设计、计划、交接、审计、调研、训练归档 (见 docs/README.md)
-data/           本地项目数据、测试轻小说、外部 Prompt、评测集
-xl/             微调训练代码与实验脚本
+docs/           核心设计原则、v2 架构蓝图与微调模型文档 (见 docs/README.md)
+data/           外部 Prompt、评测基准与本地运行数据目录 (运行产物已忽略)
 ```
 
 ## 🚀 快速开始
@@ -277,10 +276,9 @@ curl -X POST http://localhost:3002/projects/{id}/export/renpy
 
 | 文档 | 内容 |
 |---|---|
-| [docs/PROGRESS.md](docs/PROGRESS.md) | 项目阶段开发进展记录 |
 | [docs/plans/architecture-v2-optimization-plan.md](docs/plans/architecture-v2-optimization-plan.md) | v2 架构优化与重整方案 |
 | [docs/training/model_cards.md](docs/training/model_cards.md) | Qwen3-8B SFT 与 LoRA 模型卡 |
-| [docs/README.md](docs/README.md) | 全部设计、计划、交接、审计、调研归档索引 |
+| [docs/README.md](docs/README.md) | 核心文档索引 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南 |
 
 ## 🤝 贡献
