@@ -336,6 +336,15 @@ export function DirectorStudioPage() {
         </div>
       </div>
 
+      {Boolean((script as any)?.degraded) && (
+        <div className="px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2 shrink-0">
+          <span>
+            ⚠ 当前场景因云端模型限流降级为纯文本直通 ({String((script as any).degraded)})
+            {(script as any).degradedReason ? `：${String((script as any).degradedReason)}` : ''}，缺少完整立绘与镜头演出，建议点击右上角「重跑本章」。
+          </span>
+        </div>
+      )}
+
       {/* Main 3-column Director Workspace */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
         {/* Left: Chapter & Scene Tree */}

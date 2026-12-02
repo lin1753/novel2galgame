@@ -104,6 +104,11 @@ export const AssetGenerateBodySchema = z.object({
   prompt: z.string().nullable().optional(),
 });
 
+export const AssetGenerateCharSetBodySchema = z.object({
+  characterId: z.string().trim().min(1, "characterId 不能为空"),
+  regenerateAll: z.boolean().optional().default(true),
+});
+
 export const AssetPromptBodySchema = z.object({
   type: z.enum(["bg", "character"]),
   assetId: z.string().trim().min(1, "assetId 不能为空"),

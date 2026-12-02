@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Maximize2,
   Upload,
+  Sparkles,
 } from 'lucide-react'
 import { assetService } from '@/services/assets'
 import { queryKeys } from '@/lib/queryKeys'
@@ -70,6 +71,30 @@ export function AssetsPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.assets(projectId) })
       toast.success('提示词已保存')
+    },
+  })
+
+  const charSetMutation = useMutation({
+    mutationFn: (characterId: string) =>
+      assetService.generateCharacterSet(projectId!, { characterId, regenerateAll: true }),
+    onSuccess: (data) => {
+      setBusyKey(null)
+      setCacheBuster(Date.now())
+      qc.invalidateQueries({ queryKey: queryKeys.assets(projectId) })
+      const modeLabel =
+        data.track === 'A_ref_edit'
+          ? '参考图锁脸'
+          : data.track === 'B_grid_2x2'
+            ? '2×2同脸设定图'
+            : '单张立绘'
+      if (data.errors.length > 0 && data.generated.length === 0) {
+        toast.error(`生成失败: ${data.errors[0]}`)
+      } else {
+        toast.success(`已完成 ${data.generated.length} 张同脸表情 (${modeLabel})`)
+      }
+    },
+    onError: () => {
+      setBusyKey(null)
     },
   })
 
@@ -165,14 +190,35 @@ export function AssetsPage() {
             const scenes = assets?.sceneUsage?.characters?.[char.id] ?? []
             return (
               <div key={char.id} className="border border-border rounded-2xl p-4 bg-card shadow-card">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-deep-purple">{char.name || char.id}</h3>
                     <span className="text-xs font-mono text-muted-foreground">{char.id}</span>
                   </div>
-                  {scenes.length > 0 && (
-                    <span className="text-[11px] text-muted-foreground">出场 {scenes.length} 个场景</span>
-                  )}
+                  <div className="flex items-center gap-3">
+                    {scenes.length > 0 && (
+                      <span className="text-[11px] text-muted-foreground">出场 {scenes.length} 个场景</span>
+                    )}
+                    <button
+                      onClick={() => {
+                        setBusyKey(`charset:${char.id}`)
+                        charSetMutation.mutate(char.id)
+                      }}
+                      disabled={busyKey === `charset:${char.id}` || charSetMutation.isPending}
+                      title="以 neutral 为基准，通过参考图锁脸 / 2×2 同脸设定图一次生成全套统一画风表情"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-sakura-dark text-white text-xs font-medium hover:shadow-sm disabled:opacity-50 cursor-pointer"
+                    >
+                      {busyKey === `charset:${char.id}` ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> 同脸批量生成中...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" /> 一键生成同脸全套表情
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
@@ -292,6 +338,10 @@ function AssetCard({
   const [editingPrompt, setEditingPrompt] = useState(false)
   const [promptValue, setPromptValue] = useState(prompt ?? '')
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setImgError(false)
+  }, [imageUrl, status])
 
   const hasImage = (status === 'generated' || status === 'manual') && !imgError
 

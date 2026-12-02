@@ -80,7 +80,7 @@ const DEFAULT_BOOK_CASTING_PROMPT = `你是视觉小说改编的总选角导演�
    - "supporting": 具名次要配角（仅需单张标准立绘）
    - "cameo": 龙套/路人/群众/一闪而过的店员或医生（无需立绘）
 3. 视觉特征锁定：所有非 cameo 角色必须填写具体的英文 visualSpec（hair, eyes, faceAndBuild, defaultOutfit），若原著未详细描写衣着，请按题材与身份合理固定一套常服穿搭（严禁写 "No specific clothing" 或留空）。
-4. 标准地点母表 locations：收敛全书高频地点为 8~20 个可复用标准地点，locationId 必须为英文蛇形 ID（如 "school_classroom", "cafe_interior", "city_street"），supportedTimes 从 ["day", "sunset", "night"] 选择，visualDescription 写纯英文 2D 空间环境描述（不含人物）。
+4. 标准地点母表 locations：收敛全书高频地点为 8~20 个可复用标准地点（校园开篇请务必保留教学楼走廊/楼梯间如 school_stairwell 或 school_hallway），locationId 必须为英文蛇形 ID（如 "school_classroom", "cafe_interior", "city_street"），supportedTimes 从 ["day", "sunset", "night"] 选择，visualDescription 写纯英文 2D 空间环境描述（严禁出现任何人群/路人/观众与文字招牌）。
 5. 请直接输出 JSON，禁止思考过程或 markdown 包装。
 
 输出 JSON 格式:
@@ -172,7 +172,18 @@ function normalizeCharacterEntry(
     new Set<string>(
       (Array.isArray(raw?.aliases) ? raw.aliases : [])
         .map((a: unknown) => String(a ?? "").trim())
-        .filter((a: string) => Boolean(a) && a !== canonicalName && !isInvalidCharacterFragment(a)),
+        .filter((a: string) => {
+          if (!a || a === canonicalName || isInvalidCharacterFragment(a)) return false;
+          // Reject accidental canonicalName + 1 adverb/verb suffix (e.g. "江屿轻", "萧灼冷", "萧灼气")
+          if (
+            a.startsWith(canonicalName) &&
+            a.length === canonicalName.length + 1 &&
+            /[轻冷气淡微皱抬低笑问说叹喊叫骂奇]$/.test(a)
+          ) {
+            return false;
+          }
+          return true;
+        }),
     ),
   );
 
@@ -224,11 +235,19 @@ function normalizeLocationEntry(raw: any, idx: number, genre: WorldGenre): Locat
     ? "traditional wooden courtyard and tiled eaves garden setting, calm atmosphere"
     : "modern indoor architectural space with clean furniture and natural lighting";
 
+  const rawLocDesc = typeof raw?.visualDescription === "string"
+    ? raw.visualDescription
+        .replace(/\bwith\s+(?:a\s+)?(?:crowd|crowds|group|groups|lots|dozens)\s+of\s+(?:students|teachers|people|passengers|travelers|pedestrians|visitors|workers|guests|bystanders)[^,.]*/gi, "")
+        .replace(/\b(?:busy|crowded)\s+(?:travelers|passengers|pedestrians|students|shoppers|commuters|crowds)\b/gi, "")
+        .replace(/,\s*,+/g, ", ")
+        .trim()
+    : undefined;
+
   return {
     locationId,
     canonicalName,
     supportedTimes: times.length > 0 ? Array.from(new Set(times)) : ["day"],
-    visualDescription: cleanEnglishVisualField(raw?.visualDescription, fallbackDesc),
+    visualDescription: cleanEnglishVisualField(rawLocDesc, fallbackDesc),
   };
 }
 

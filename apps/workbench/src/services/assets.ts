@@ -41,6 +41,19 @@ export const assetService = {
       body: JSON.stringify(body),
     }),
 
+  generateCharacterSet: (projectId: string, body: { characterId: string; regenerateAll?: boolean }) =>
+    request<{
+      success: boolean
+      characterId: string
+      track: string
+      generated: Array<{ expression: string; file: string }>
+      errors: string[]
+      provider?: string
+    }>(`/projects/${projectId}/assets/generate-character-set`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
   upload: (projectId: string, body: { type: 'bg' | 'character'; assetId: string; expression?: string; file: File }) => {
     const form = new FormData()
     form.append('type', body.type)

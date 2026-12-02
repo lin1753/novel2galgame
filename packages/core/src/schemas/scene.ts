@@ -12,8 +12,11 @@ export const sceneBoundaryReasonSchema = z.enum([
 export const sceneSummarySchema = z.object({
   shortSummary: z.string(),
   locationHint: z.string().optional(),
+  locationId: z.string().optional(),
   timeHint: z.string().optional(),
+  timeOfDay: z.enum(["day", "sunset", "night"]).optional(),
   moodHint: z.string().optional(),
+  mood: z.string().optional(),
 });
 
 export const sceneSchema = z.object({

@@ -7,6 +7,7 @@ export {
   ProviderImageProducer,
   genderTokenForEntry,
   saveBufferAsPng,
+  sanitizeBackgroundDescription,
   type ProviderImageProducerConfig,
   type ExpressionSetResult,
 } from "./provider-image-producer.js";

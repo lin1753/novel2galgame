@@ -7,6 +7,7 @@ import {
   markAssetGenerated,
   ProviderImageProducer,
   saveBufferAsPng,
+  sanitizeBackgroundDescription,
   processCharacterTransparency,
   normalizeSpriteTo960,
   type AssetManifest,
@@ -63,7 +64,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
               : "placeholder",
             ...(loc.visualDescription
               ? {
-                  prompt: `2D anime visual novel background art, clean crisp architectural detail, ${loc.visualDescription}, no characters, panoramic framing.`,
+                  prompt: `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, ${sanitizeBackgroundDescription(loc.visualDescription)}, no readable text, no humans, panoramic framing.`,
                 }
               : {}),
           };
@@ -119,23 +120,25 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
     return manifest;
   }
 
-  // Load global locked character profiles first if present
+  // Load legacy character_profiles.json only as fallback when WorldBible lacks an entry
   const profilesPath = path.join(projectDir, "character_profiles.json");
   if (fs.existsSync(profilesPath)) {
     try {
       const profiles = JSON.parse(fs.readFileSync(profilesPath, "utf-8"));
       for (const [cid, prof] of Object.entries<any>(profiles ?? {})) {
         const bp = prof?.baseline?.basePrompt || prof?.basePrompt;
-        if (bp) characterPrompts.set(cid, bp);
+        if (bp && !characterPrompts.has(cid)) characterPrompts.set(cid, bp);
         if (prof?.canonicalName) {
-          charIdToName.set(cid, prof.canonicalName);
+          if (!charIdToName.has(cid)) charIdToName.set(cid, prof.canonicalName);
           if (bp && !characterPrompts.has(prof.canonicalName)) {
             characterPrompts.set(prof.canonicalName, bp);
           }
         }
         if (prof?.gender === "female" || prof?.gender === "male") {
-          characterGenders.set(cid, prof.gender);
-          if (prof?.canonicalName) characterGenders.set(prof.canonicalName, prof.gender);
+          if (!characterGenders.has(cid)) characterGenders.set(cid, prof.gender);
+          if (prof?.canonicalName && !characterGenders.has(prof.canonicalName)) {
+            characterGenders.set(prof.canonicalName, prof.gender);
+          }
         }
       }
     } catch {}
@@ -215,13 +218,14 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
           if (!manifest.assets.character[charId]) {
             manifest.assets.character[charId] = { characterId: charId, expressions: {} };
           }
-          const expr = supportingIds.has(charId) ? "neutral" : (step.expression || "default");
+          const expr = supportingIds.has(charId) ? "neutral" : (step.expression || "neutral");
           const safeExpr = sanitizeAssetId(expr);
-          if (!manifest.assets.character[charId].expressions[expr]) {
-            const canonicalName = charIdToName.get(charId) || step.displayName;
-            const vpPrompt =
-              characterPrompts.get(charId) ||
-              (canonicalName ? characterPrompts.get(canonicalName) : undefined);
+          const canonicalName = charIdToName.get(charId) || step.displayName;
+          const vpPrompt =
+            characterPrompts.get(charId) ||
+            (canonicalName ? characterPrompts.get(canonicalName) : undefined);
+          const existingExpr = manifest.assets.character[charId].expressions[expr];
+          if (!existingExpr) {
             const gender =
               characterGenders.get(charId) ||
               (canonicalName ? characterGenders.get(canonicalName) : undefined);
@@ -237,6 +241,13 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
               ...(gender ? { gender } : {}),
               ...(vpPrompt ? { prompt: vpPrompt } : {}),
             };
+          } else if (
+            existingExpr.status !== "manual" &&
+            vpPrompt &&
+            (!existingExpr.prompt || !/2d anime/i.test(existingExpr.prompt))
+          ) {
+            existingExpr.prompt =
+              expr === "neutral" || expr === "default" ? vpPrompt : `${vpPrompt}, facial expression: ${expr}`;
           }
         }
       }
@@ -413,6 +424,127 @@ export async function generateSingleAsset(
   markAssetGenerated(manifest, "cg", input.assetId, undefined, relFile, active.provider.name);
   writeManifest(projectDir, manifest);
   return { file: relFile, providerName: active.provider.name };
+}
+
+/**
+ * Generate all tracked expressions for one character cohesively (Track A ref-edit or Track B 2x2 grid).
+ * Ensures consistent face, hairstyle, outfit, and 2D cel-shaded style across every expression.
+ */
+export async function generateCharacterSetForProject(
+  projectDir: string,
+  characterId: string,
+  opts: { regenerateAll?: boolean } = {},
+  overrideProvider?: { provider: ImageProvider; model?: string },
+): Promise<{
+  track: string;
+  generated: Array<{ expression: string; file: string }>;
+  errors: string[];
+  providerName: string;
+}> {
+  const active = overrideProvider ?? resolveActiveImageProvider();
+  if (!active) {
+    throw new Error("NO_IMAGE_PROVIDER");
+  }
+
+  const manifest = ensureProjectManifest(projectDir);
+  const charAsset = manifest.assets.character[characterId];
+  if (!charAsset) {
+    throw new Error(`CHARACTER_NOT_FOUND:${characterId}`);
+  }
+
+  const imagesRoot = path.join(projectDir, "assets", "images");
+  fs.mkdirSync(imagesRoot, { recursive: true });
+
+  // Prefer WorldBible 2D visualSpec prompt over older manifest prompt when non-manual
+  let wbPrompt: string | undefined;
+  let wbGender: "female" | "male" | undefined;
+  let isSupporting = false;
+  const worldBiblePath = path.join(projectDir, "world_bible.json");
+  if (fs.existsSync(worldBiblePath)) {
+    try {
+      const wb = JSON.parse(fs.readFileSync(worldBiblePath, "utf-8"));
+      const entry = wb?.characters?.[characterId];
+      if (entry) {
+        if (entry.roleTier === "supporting") isSupporting = true;
+        if (entry.gender === "female" || entry.gender === "male") wbGender = entry.gender;
+        if (entry.visualSpec) {
+          wbPrompt = `2D Japanese anime visual novel character sprite, clean fine ink lineart, flat cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`;
+        }
+      }
+    } catch {}
+  }
+
+  const safeCharId = sanitizeAssetId(characterId);
+  const exprEntries = Object.entries(charAsset.expressions);
+  const hasNeutral = exprEntries.some(([k]) => k === "neutral");
+
+  const targets: Array<{ key: string; file: string; entry: AssetEntry }> = [];
+  for (const [expr, entry] of exprEntries) {
+    if (isSupporting && expr !== "neutral") continue;
+    if (expr === "default" && hasNeutral && !fs.existsSync(path.join(imagesRoot, `char/${safeCharId}/default.png`))) {
+      continue;
+    }
+    const safeExpr = sanitizeAssetId(expr);
+    const pngRel = `char/${safeCharId}/${safeExpr}.png`;
+    if (
+      opts.regenerateAll === false &&
+      (entry.status === "generated" || entry.status === "manual") &&
+      fs.existsSync(path.join(imagesRoot, pngRel))
+    ) {
+      continue;
+    }
+    const effectivePrompt =
+      entry.status === "manual" && entry.prompt
+        ? entry.prompt
+        : wbPrompt
+          ? expr === "neutral" || expr === "default"
+            ? wbPrompt
+            : `${wbPrompt}, facial expression: ${expr}`
+          : entry.prompt;
+    targets.push({
+      key: expr,
+      file: pngRel,
+      entry: {
+        ...entry,
+        file: pngRel,
+        expression: expr,
+        ...(wbGender ? { gender: wbGender } : {}),
+        ...(effectivePrompt ? { prompt: effectivePrompt } : {}),
+      },
+    });
+  }
+
+  // Ensure neutral comes first as anchor
+  targets.sort((a, b) => (a.key === "neutral" ? -1 : b.key === "neutral" ? 1 : 0));
+
+  if (targets.length === 0) {
+    return { track: "C_single", generated: [], errors: [], providerName: active.provider.name };
+  }
+
+  const producer = new ProviderImageProducer({
+    provider: active.provider,
+    model: active.model,
+  });
+
+  const baseEntry = targets[0]!.entry;
+  const batchRes = await producer.generateCharacterExpressionSet(
+    { characterId, baseEntry, expressions: targets },
+    imagesRoot,
+  );
+  for (const item of batchRes.generated) {
+    const targetPrompt = targets.find((t) => t.key === item.expression)?.entry.prompt;
+    if (targetPrompt && manifest.assets.character[characterId]?.expressions[item.expression]) {
+      manifest.assets.character[characterId]!.expressions[item.expression]!.prompt = targetPrompt;
+    }
+    markAssetGenerated(manifest, "character", characterId, item.expression, item.file, active.provider.name);
+  }
+  writeManifest(projectDir, manifest);
+  return {
+    track: batchRes.track,
+    generated: batchRes.generated,
+    errors: batchRes.errors,
+    providerName: active.provider.name,
+  };
 }
 
 export async function generateMissingProjectAssets(

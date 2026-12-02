@@ -174,6 +174,7 @@ export function splitChapterDeterministically(
   // Walk paragraphs tracking offsets
   const lines = chapterText.split(/\r?\n/);
   let cursor = 0;
+  let seenFirstNonEmpty = false;
 
   for (const rawLine of lines) {
     const lineLen = rawLine.length;
@@ -181,6 +182,12 @@ export function splitChapterDeterministically(
     cursor += lineLen + 1;
     const line = rawLine.trim();
     if (!line) continue;
+    if (!seenFirstNonEmpty) {
+      seenFirstNonEmpty = true;
+      if (/^第[零一二三四五六七八九十百千万0-9]+[章节回卷部篇](?:[\s：:·\-—].{0,25})?$/.test(line)) {
+        continue;
+      }
+    }
 
     // Pairwise quote scan using quote-pair stack
     const segments: Array<{ kind: "quote" | "text"; text: string; start: number; end: number }> = [];
@@ -224,8 +231,42 @@ export function splitChapterDeterministically(
       });
     }
 
+    // Keep short inline proper-noun/emphasis quotes (e.g. `落在“萧灼”两个字上。`) merged into surrounding narration
+    const normalizedSegments: typeof segments = [];
+    for (const seg of segments) {
+      if (seg.kind === "quote") {
+        const inner = cleanQuoteSegment(seg.text);
+        const prev = normalizedSegments[normalizedSegments.length - 1];
+        const prevEndsSpeechIntro =
+          prev?.kind === "text" &&
+          (/[：:]\s*$/.test(prev.text) || isLikelySpeechTag(cleanActionTag(prev.text)));
+        const hasSentencePunct = /[。！？…—~～!?.]$/.test(inner);
+        const isInlineTerm =
+          inner.length <= 10 &&
+          !hasSentencePunct &&
+          line !== seg.text &&
+          !prevEndsSpeechIntro;
+        if (isInlineTerm) {
+          if (prev && prev.kind === "text") {
+            prev.text += seg.text;
+            prev.end = seg.end;
+          } else {
+            normalizedSegments.push({ kind: "text", text: seg.text, start: seg.start, end: seg.end });
+          }
+          continue;
+        }
+      }
+      const prev = normalizedSegments[normalizedSegments.length - 1];
+      if (seg.kind === "text" && prev && prev.kind === "text") {
+        prev.text += seg.text;
+        prev.end = seg.end;
+      } else {
+        normalizedSegments.push({ ...seg });
+      }
+    }
+
     // No quotes in paragraph -> pure narration / action with >65-char sentence splitting
-    if (!segments.some((s) => s.kind === "quote")) {
+    if (!normalizedSegments.some((s) => s.kind === "quote")) {
       for (const chunk of splitLongNarration(line, 65)) {
         const matched = matchUniqueCharacter(chunk, allNamesSorted);
         pushUnit(chunk, "narration", lineStart, lineStart + lineLen, matched ? { actorId: matched.characterId, name: matched.canonicalName } : undefined);
@@ -234,15 +275,15 @@ export function splitChapterDeterministically(
     }
 
     // Paragraph contains quotes: detect speech tags adjacent to quotes and strip into clean action + dialogue
-    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
-      const seg = segments[sIdx]!;
+    for (let sIdx = 0; sIdx < normalizedSegments.length; sIdx++) {
+      const seg = normalizedSegments[sIdx]!;
       if (seg.kind === "quote") {
         const inner = cleanQuoteSegment(seg.text);
         if (!inner) continue;
 
         // Check preceding or following text segment for unambiguous speech-tag character attribution
-        const prevSeg = sIdx > 0 && segments[sIdx - 1]?.kind === "text" ? segments[sIdx - 1] : undefined;
-        const nextSeg = sIdx + 1 < segments.length && segments[sIdx + 1]?.kind === "text" ? segments[sIdx + 1] : undefined;
+        const prevSeg = sIdx > 0 && normalizedSegments[sIdx - 1]?.kind === "text" ? normalizedSegments[sIdx - 1] : undefined;
+        const nextSeg = sIdx + 1 < normalizedSegments.length && normalizedSegments[sIdx + 1]?.kind === "text" ? normalizedSegments[sIdx + 1] : undefined;
         const preSpeaker =
           (prevSeg ? matchUniqueCharacter(prevSeg.text, allNamesSorted) : null) ??
           (nextSeg ? matchUniqueCharacter(nextSeg.text, allNamesSorted) : null);
@@ -274,7 +315,7 @@ export function splitChapterDeterministically(
       } else {
         const cleaned = cleanActionTag(seg.text);
         if (!cleaned) continue;
-        const nextIsQuote = segments[sIdx + 1]?.kind === "quote";
+        const nextIsQuote = normalizedSegments[sIdx + 1]?.kind === "quote";
         if (nextIsQuote && isLikelySpeechTag(cleaned)) {
           const actionText = /[。！？]$/.test(cleaned) ? cleaned : `${cleaned}。`;
           const actor = matchUniqueCharacter(actionText, allNamesSorted);

@@ -5,10 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import multer from "multer";
 import { config } from "../config/index.js";
-import { readManifest, writeManifest } from "@novel2gal/asset";
+import { readManifest, writeManifest, sanitizeBackgroundDescription } from "@novel2gal/asset";
 import {
   sanitizeAssetId,
   generateSingleAsset,
+  generateCharacterSetForProject,
   saveUploadedAsset,
   ensureProjectManifest,
 } from "../services/asset-generation-service.js";
@@ -16,6 +17,7 @@ import { sendApiError } from "../validation/errors.js";
 import {
   parseBody,
   AssetGenerateBodySchema,
+  AssetGenerateCharSetBodySchema,
   AssetPromptBodySchema,
 } from "../validation/schemas.js";
 
@@ -137,12 +139,14 @@ function scanProjectAssets(projectDir: string) {
             }
 
             const globalProfile = globalProfiles[canonicalId] || globalProfiles[step.characterId];
-            if (globalProfile?.basePrompt) {
-              charMap.get(canonicalId)!.basePrompt = globalProfile.basePrompt;
-            } else if (vpData?.characterPrompts) {
-              const charVp = vpData.characterPrompts.find((c: any) => c.characterId === step.characterId);
-              if (charVp?.finalPrompt) {
-                charMap.get(canonicalId)!.basePrompt = charVp.finalPrompt;
+            if (!charMap.get(canonicalId)!.basePrompt) {
+              if (vpData?.characterPrompts) {
+                const charVp = vpData.characterPrompts.find((c: any) => c.characterId === step.characterId);
+                if (charVp?.finalPrompt) {
+                  charMap.get(canonicalId)!.basePrompt = charVp.finalPrompt;
+                }
+              } else if (globalProfile?.basePrompt) {
+                charMap.get(canonicalId)!.basePrompt = globalProfile.basePrompt;
               }
             }
 
@@ -162,24 +166,29 @@ function scanProjectAssets(projectDir: string) {
   }
 
   // Merge WorldBible v2.0 locations & non-cameo characters so Art Studio can preview/pre-generate before scenes run
+  // WorldBible visualSpec always overrides legacy character_profiles / older un-locked prompts for consistent 2D anime style.
   if (worldBible) {
     for (const loc of Object.values<any>(worldBible.locations ?? {})) {
       if (!loc?.locationId) continue;
+      const cleanDesc = loc.visualDescription ? sanitizeBackgroundDescription(loc.visualDescription) : "";
+      const wbBgPrompt = cleanDesc
+        ? `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, ${cleanDesc}, no readable text, no humans, panoramic framing.`
+        : undefined;
       if (!bgMap.has(loc.locationId)) {
         bgMap.set(loc.locationId, {
           id: loc.locationId,
           label: loc.canonicalName || loc.locationId,
-          prompt: loc.visualDescription
-            ? `2D anime visual novel background art, clean crisp architectural detail, ${loc.visualDescription}, no characters, panoramic framing.`
-            : undefined,
+          prompt: wbBgPrompt,
         });
+      } else if (wbBgPrompt && !bgMap.get(loc.locationId)!.prompt) {
+        bgMap.get(loc.locationId)!.prompt = wbBgPrompt;
       }
     }
     for (const ch of Object.values<any>(worldBible.characters ?? {})) {
       if (!ch?.characterId || ch.roleTier === "cameo") continue;
       const spec = ch.visualSpec;
       const wbPrompt = spec
-        ? `2D anime visual novel character sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${spec.hair}, ${spec.eyes}, ${spec.faceAndBuild}, ${spec.defaultOutfit}, isolated on pure solid white background.`
+        ? `2D Japanese anime visual novel character sprite, clean fine ink lineart, flat cel shading, thigh-up cowboy shot, ${spec.hair}, ${spec.eyes}, ${spec.faceAndBuild}, ${spec.defaultOutfit}, isolated on pure solid white background.`
         : undefined;
       if (!charMap.has(ch.characterId)) {
         charMap.set(ch.characterId, {
@@ -191,7 +200,7 @@ function scanProjectAssets(projectDir: string) {
       } else {
         const existing = charMap.get(ch.characterId)!;
         if (existing.expressions.size === 0) existing.expressions.add("neutral");
-        if (!existing.basePrompt && wbPrompt) existing.basePrompt = wbPrompt;
+        if (wbPrompt) existing.basePrompt = wbPrompt;
       }
     }
   }
@@ -249,6 +258,16 @@ export function createAssetRoutes() {
         const pngExists = fs.existsSync(path.join(charDiskDir, `${exprSafe}.png`));
         const svgExists = fs.existsSync(path.join(charDiskDir, `${exprSafe}.svg`));
         const mExpr = mChar?.expressions?.[expr];
+        const has2DManifestPrompt =
+          typeof mExpr?.prompt === "string" &&
+          (/2d\s*(japanese\s*)?anime|cel shading/i.test(mExpr.prompt) || mExpr?.status === "manual");
+        const preferredPrompt = has2DManifestPrompt
+          ? mExpr.prompt
+          : ch.basePrompt
+            ? expr === "default" || expr === "neutral"
+              ? ch.basePrompt
+              : `${ch.basePrompt}, facial expression: ${expr}`
+            : (mExpr?.prompt ?? null);
         return {
           expression: expr,
           file: `${safeId}/${exprSafe}.png`,
@@ -259,13 +278,7 @@ export function createAssetRoutes() {
             : svgExists
               ? "placeholder"
               : "missing",
-          prompt:
-            mExpr?.prompt ??
-            (ch.basePrompt
-              ? expr === "default" || expr === "neutral"
-                ? ch.basePrompt
-                : `${ch.basePrompt}, expression: ${expr}`
-              : null),
+          prompt: preferredPrompt,
         };
       });
 
@@ -327,6 +340,38 @@ export function createAssetRoutes() {
       }
       if (msg === "NO_IMAGE_PROVIDER") {
         return sendApiError(res, 503, "IMAGE_PROVIDER_NOT_CONFIGURED", "未配置云端生图槽位或缺少 API Key");
+      }
+      return sendApiError(res, 502, "IMAGE_PROVIDER_ERROR", msg);
+    }
+  });
+
+  // POST /projects/:id/assets/generate-character-set - Generate all expressions of a character together (Track A ref-edit or Track B 2x2 grid)
+  router.post("/projects/:id/assets/generate-character-set", async (req: Request, res: Response) => {
+    const body = parseBody(AssetGenerateCharSetBodySchema, req, res);
+    if (!body) return;
+
+    const projectId = param(req, "id");
+    const projectDir = path.join(config.dataDir, "projects", projectId);
+
+    try {
+      const result = await generateCharacterSetForProject(projectDir, body.characterId, {
+        regenerateAll: body.regenerateAll,
+      });
+      res.json({
+        success: result.errors.length === 0 || result.generated.length > 0,
+        characterId: body.characterId,
+        track: result.track,
+        generated: result.generated,
+        errors: result.errors,
+        provider: result.providerName,
+      });
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === "NO_IMAGE_PROVIDER") {
+        return sendApiError(res, 503, "IMAGE_PROVIDER_NOT_CONFIGURED", "未配置云端生图槽位或缺少 API Key");
+      }
+      if (msg.startsWith("CHARACTER_NOT_FOUND")) {
+        return sendApiError(res, 404, "CHARACTER_NOT_FOUND", `未找到角色 ${body.characterId} 的表情清单`);
       }
       return sendApiError(res, 502, "IMAGE_PROVIDER_ERROR", msg);
     }

@@ -73,7 +73,7 @@ export async function runChapterWithGraph(opts: RunChapterGraphOptions): Promise
     provider,
     model,
     agentModels: agentModels as any,
-    sceneConcurrency: 3,
+    sceneConcurrency: Math.max(1, Number(process.env.N2G_SCENE_CONCURRENCY ?? 1)),
     rag: rag ?? null,
     sceneRepo: sceneRepo ?? null,
     pendingStore: new PendingProposalStore(dataDir, project.projectId),

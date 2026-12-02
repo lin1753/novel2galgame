@@ -10,6 +10,19 @@ import {
   slice2x2ExpressionSheet,
 } from "./alpha-processor.js";
 
+/** Strip people/crowd phrases and painterly terms from a background description so 2D VN scenery stays empty and crisp. */
+export function sanitizeBackgroundDescription(desc: string): string {
+  return desc
+    .replace(/\bwith\s+(?:a\s+)?(?:crowd|crowds|group|groups|lots|dozens)\s+of\s+(?:students|teachers|people|passengers|travelers|pedestrians|visitors|workers|guests|bystanders)[^,.]*/gi, "")
+    .replace(/\b(?:busy|crowded)\s+(?:travelers|passengers|pedestrians|students|shoppers|commuters|crowds)\b/gi, "")
+    .replace(/\b(?:no\s+humans|no\s+people|no\s+characters|no\s+silhouettes|no\s+readable\s+text|scenery)\b/gi, "")
+    .replace(/painted (?:scenery|environment|background)/gi, "2D anime background art")
+    .replace(/\b(?:oil painting|painterly|brushstrokes|photorealistic|photorealism|live action)\b/gi, "clean anime cel-shaded art")
+    .replace(/,\s*,+/g, ", ")
+    .replace(/^[,\s]+|[,\s]+$/g, "")
+    .trim();
+}
+
 export interface ExpressionSetResult {
   track: "A_ref_edit" | "B_grid_2x2" | "C_single";
   generated: Array<{ expression: string; file: string }>;
@@ -208,9 +221,9 @@ export class ProviderImageProducer implements AssetProducer {
       ];
       const basePrompt = this.buildPrompt({ ...input.baseEntry, type: "character", expression: "neutral" });
       const sheetPrompt =
-        `2x2 grid character expression sheet of the exact same 2D anime character, four equal quadrants separated cleanly with wide pure solid white margins, ` +
+        `2x2 grid character expression sheet of the exact same 2D Japanese anime character, four equal quadrants separated cleanly with wide pure solid white margins, ` +
         `top-left=${paddedKeys[0]}, top-right=${paddedKeys[1]}, bottom-left=${paddedKeys[2]}, bottom-right=${paddedKeys[3]}. ` +
-        `Identical face, hair, outfit, thigh-up standing framing across all 4 panels. ${basePrompt}`;
+        `Identical face, hair, outfit, thigh-up standing framing across all 4 panels, strictly 2D hand-drawn anime cel-shaded style, clean ink lineart, NOT photorealistic, NOT a photograph. ${basePrompt}`;
 
       const sheetTmpDir = path.join(outputDir, `.tmp_sheet_${input.characterId}_${offset}`);
       const sheetFile = path.join(sheetTmpDir, "sheet.png");
@@ -280,17 +293,18 @@ export class ProviderImageProducer implements AssetProducer {
     return "square_1_1";
   }
 
-  private buildPrompt(entry: AssetEntry): string {
+  buildPrompt(entry: AssetEntry): string {
     let p = "";
     switch (entry.type) {
       case "background": {
-        if (entry.prompt && entry.prompt.trim().length > 10) {
-          p = entry.prompt.replace(/painted (?:scenery|environment|background)/gi, "anime background art");
-          p = p.replace(/oil painting|painterly|brushstrokes/gi, "clean lineart");
-          if (!p.includes("no humans")) p += ", no humans, scenery";
-          p = `Anime visual novel background, game CG style, 2D illustration, vibrant colors, detailed environment, no humans present. ${p}`;
+        const cleaned = entry.prompt ? sanitizeBackgroundDescription(entry.prompt) : "";
+        if (cleaned.length > 10) {
+          p =
+            `2D Japanese anime visual novel background illustration, Makoto Shinkai and Key visual novel background art style, clean crisp architectural ink lineart, painted 2D anime cel lighting, flat horizontal eye-level horizon, unobstructed foreground space, strictly no photorealism, no 3D render, no readable text, no gibberish letters or signs, strictly empty scenery with no people or silhouettes. ` +
+            `${cleaned}, no humans, no text, no signage`;
         } else {
-          p = `masterpiece, best quality, highres, visual novel background, 2D anime illustration, no humans, scenery, ${entry.label || "empty scenery"}, clean lineart, eye-level perspective`;
+          p =
+            `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, flat anime cel lighting, ${entry.label || "empty scenery"}, eye-level perspective, unobstructed foreground, strictly no photorealism, no 3D render, no readable text, no signage, strictly empty scenery with no people`;
         }
         break;
       }
@@ -298,29 +312,39 @@ export class ProviderImageProducer implements AssetProducer {
         if (entry.file.includes("char_unknown") || entry.label === "未知") {
           throw new Error("SKIP_UNKNOWN_CHARACTER");
         }
+        const stylePrefix =
+          "2D Japanese anime visual novel character sprite, clean crisp fine ink lineart, flat cel shading, commercial otome and galgame illustration style, strictly not photorealistic, not a real photo, no 3D render, solo, 1person, thigh-up cowboy shot, looking directly at viewer, isolated on pure solid white background";
+        const styleSuffix =
+          "strictly 2D hand-drawn anime illustration, NOT a photograph, NOT live-action, NOT realistic human skin";
         if (entry.prompt && entry.prompt.trim().length > 10) {
-          p = entry.prompt;
-          if (entry.expression && entry.expression !== "default" && !p.includes(`expression: ${entry.expression}`)) {
-            p = `${p}, expression: ${entry.expression}`;
+          p = entry.prompt.trim();
+          const expr = entry.expression && entry.expression !== "default" ? entry.expression : undefined;
+          if (expr && !p.includes(`expression: ${expr}`)) {
+            p = `${p}, facial expression: ${expr}`;
           }
-          if (!p.toLowerCase().includes("solo")) {
-            p = `solo, 1person, thigh-up portrait, looking at viewer, simple white background, ${p}`;
+          if (!/cel shading|galgame illustration|not photorealistic/i.test(p)) {
+            p = `${stylePrefix}, ${p}`;
+          } else if (!p.toLowerCase().includes("solo")) {
+            p = `solo, 1person, thigh-up cowboy shot, ${p}`;
+          }
+          if (!/not a photograph/i.test(p)) {
+            p = `${p}, ${styleSuffix}`;
           }
         } else {
-          p = `masterpiece, best quality, highres, ${genderTokenForEntry(entry)}, solo, sprite, visual novel, 2D anime illustration, thigh-up portrait, looking at viewer, ${entry.label || "character"}, expression: ${entry.expression || "neutral"}, clean fine lineart, cel shading, solid white background`;
+          p = `masterpiece, best quality, ${genderTokenForEntry(entry)}, ${stylePrefix}, ${entry.label || "character"}, facial expression: ${entry.expression || "neutral"}, ${styleSuffix}`;
         }
         break;
       }
       case "cg":
-        p = `masterpiece, best quality, highres, cinematic visual novel CG, dramatic composition, emotional scene, ${entry.label}, clean 2D illustration`;
+        p = `2D Japanese anime visual novel CG, dramatic cel-shaded illustration, clean crisp lineart, emotional scene, ${entry.label}, strictly not photorealistic, not a real photo`;
         break;
       default:
-        p = `masterpiece, best quality, highres, visual novel asset, ${entry.label}, clean 2D lineart, solid white background`;
+        p = `2D anime visual novel asset, ${entry.label}, clean ink lineart, cel shading, solid white background, not photorealistic`;
         break;
     }
 
     if (p.trim().endsWith(",")) {
-      p += " visual novel";
+      p += " 2D anime visual novel";
     }
     return p;
   }

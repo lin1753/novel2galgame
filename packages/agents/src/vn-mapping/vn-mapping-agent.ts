@@ -77,9 +77,16 @@ export async function runVNMappingAgent(
 
   // Stateful tracking across continuation chunks (only relevant for >40 unit mega scenes)
   let currentBgLabel = scene.summary?.locationHint ?? "场景";
-  let currentBgId = (scene.summary as any)?.locationId
-    ? `${(scene.summary as any).locationId}_${(scene.summary as any).timeOfDay ?? "day"}`
-    : `bg_${sceneId}`;
+  const matchedWorldLocation =
+    (scene.summary as any)?.locationId && worldBible?.locations?.[(scene.summary as any).locationId]
+      ? worldBible.locations[(scene.summary as any).locationId]
+      : worldBible?.locations
+        ? Object.values(worldBible.locations).find(
+            (l) => l.canonicalName === scene.summary?.locationHint || l.locationId === scene.summary?.locationHint,
+          )
+        : undefined;
+  const resolvedLocationId = (scene.summary as any)?.locationId || matchedWorldLocation?.locationId;
+  let currentBgId = resolvedLocationId || `bg_${sceneId}`;
   const onStageState = new Map<string, { position?: string; expression?: string }>();
 
   const cameoIds = new Set<string>();
@@ -260,14 +267,13 @@ ${unitsText}
 
   // Ensure initial bg
   const sceneTimeOfDay = (scene.summary as any)?.timeOfDay as TimeOfDay | undefined;
-  const sceneLocId = (scene.summary as any)?.locationId as string | undefined;
   if (allSteps.length > 0 && allSteps[0]!.type !== "bg") {
     allSteps.unshift({
       stepId: `step_${sceneId}_auto_bg`,
       type: "bg",
       order: -1,
-      backgroundId: sceneLocId ? `${sceneLocId}_${sceneTimeOfDay ?? "day"}` : `bg_${sceneId}`,
-      backgroundLabel: scene.summary?.locationHint ?? "场景",
+      backgroundId: resolvedLocationId || `bg_${sceneId}`,
+      backgroundLabel: matchedWorldLocation?.canonicalName ?? scene.summary?.locationHint ?? "场景",
       ...(sceneTimeOfDay ? { timeOfDay: sceneTimeOfDay } : {}),
       sourceUnitIds: [],
     } as VNStep);

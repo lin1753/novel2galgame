@@ -255,4 +255,45 @@ describe("Dual-track sprite transparency, 960x960 normalizer & compositing (Phas
     expect(trackBCalls).toHaveLength(1);
     expect(trackBCalls[0].aspectRatio).toBe("square_1_1");
   });
+
+  it("buildPrompt enforces 2D anime cel shading on bare character prompts and strips crowds/text on backgrounds", () => {
+    const mockProvider: ImageProvider = {
+      name: "mock",
+      capabilities: {
+        aspectRatios: { landscape_16_9: "1280x720", portrait_3_4: "960x1280", square_1_1: "1024x1024" },
+        supportsTransparentBg: false,
+        supportsImageEditRef: false,
+        supportsSeed: false,
+        responseFormat: "b64_json",
+      },
+      generateImage: async () => ({ images: [], model: "m", provider: "mock" }),
+      getSupportedModels: () => ["m"],
+      getDefaultSize: () => ({ width: 1024, height: 1024 }),
+    };
+    const producer = new ProviderImageProducer({ provider: mockProvider });
+
+    const charPrompt = producer.buildPrompt({
+      type: "character",
+      label: "serious",
+      file: "char/char_jiangyu/serious.png",
+      status: "placeholder",
+      expression: "serious",
+      prompt: "1man, young man, sleek black hair, tailored dark navy suit",
+    });
+    expect(charPrompt).toMatch(/2D Japanese anime/i);
+    expect(charPrompt).toMatch(/cel shading/i);
+    expect(charPrompt).toMatch(/NOT a photograph/i);
+    expect(charPrompt).toContain("facial expression: serious");
+
+    const bgPrompt = producer.buildPrompt({
+      type: "background",
+      label: "成绩榜前",
+      file: "bg/school_ranking_board.png",
+      status: "placeholder",
+      prompt: "a hallway in front of a large announcement board with a crowd of students and teachers gathered around",
+    });
+    expect(bgPrompt).not.toMatch(/crowd of students/i);
+    expect(bgPrompt).toMatch(/no readable text/i);
+    expect(bgPrompt).toMatch(/2D Japanese anime/i);
+  });
 });

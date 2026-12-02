@@ -59,6 +59,15 @@ describe("Deterministic dialogue-splitter & 2500-char index protocol (Phase 3.1/
     expect(dialogues[1]!.preAttributedSpeakerId).toBe("char_zhouming");
   });
 
+  it("skips leading chapter header lines and merges short inline quoted terms back into narration", () => {
+    const text = `第1章\n他走到书桌前，目光再次落在“萧灼”两个字上。\n江屿移开了目光，“走吧。”`;
+    const units = splitChapterDeterministically("ch_inline", text, SAMPLE_BIBLE);
+    expect(units.some((u) => u.originalText === "第1章")).toBe(false);
+    expect(units[0]!.originalText).toBe("他走到书桌前，目光再次落在“萧灼”两个字上。");
+    expect(units[0]!.suggestedType).toBe("narration");
+    expect(units.some((u) => u.suggestedType === "dialogue" && u.originalText.includes("走吧"))).toBe(true);
+  });
+
   it("splits long narration paragraphs > 65 chars cleanly along sentence stops", () => {
     const longPara =
       "窗外的秋雨顺着咖啡馆的玻璃窗缓缓滑落。街道对面的梧桐树被风吹得摇曳不止。她坐在靠窗的角落里看着热气从杯口袅袅升起。手机屏幕亮了又暗却始终没有新消息。";

@@ -136,7 +136,7 @@ describe("Pass 0 BookCasting & WorldBible v2.0 (Phase 2.2)", () => {
             {
               characterId: "char_linxiao",
               canonicalName: "胡八一",
-              aliases: ["我对他", "胡爷", "我笑"],
+              aliases: ["我对他", "胡爷", "我笑", "他", "胡八一冷", "胡八一轻"],
               roleTier: "protagonist",
               gender: "male",
               ageGroup: "young_adult",
@@ -148,7 +148,7 @@ describe("Pass 0 BookCasting & WorldBible v2.0 (Phase 2.2)", () => {
               locationId: "old_hall",
               canonicalName: "老宅正厅",
               supportedTimes: ["night"],
-              visualDescription: "dim traditional wooden hall",
+              visualDescription: "dim traditional wooden hall with a crowd of students and teachers gathered around",
             },
           ],
         }) as any,
@@ -165,6 +165,7 @@ describe("Pass 0 BookCasting & WorldBible v2.0 (Phase 2.2)", () => {
     expect(hu).toBeDefined();
     expect(hu!.characterId).not.toBe("char_linxiao");
     expect(hu!.aliases).toEqual(["胡爷"]);
+    expect(res.data!.locations.old_hall?.visualDescription).not.toMatch(/crowd of students/i);
   });
 
   it("falls back deterministically when LLM throws", async () => {

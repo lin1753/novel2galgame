@@ -1,6 +1,6 @@
 {
   "narrative_parsing": {
-    "stageVersion": 3,
+    "stageVersion": 4,
     "sourceHash": "5a226889a997b00e63347c72cc2bcaee6494b5e30eb9ea644a7dc9e076b479f2"
   },
   "attribution": {
@@ -8,7 +8,7 @@
     "sourceHash": "c519d5b988e55c2afedfc564d3e9d35ae37f38460a44e4ac7d6ca92cdd0d6487"
   },
   "scene_segmentation": {
-    "stageVersion": 3,
+    "stageVersion": 4,
     "sourceHash": "6913e81473e2349b7dd234ca1ec570db000b418e77d687dd6fd6582beeedd3a3"
   },
   "vn_mapping": {
