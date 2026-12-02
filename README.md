@@ -263,7 +263,7 @@ curl -X POST http://localhost:3002/projects/{id}/export/renpy
 - **DB 启动门禁**：[apps/api/src/index.ts](apps/api/src/index.ts) 启动前通过 `precheckExistingDatabase` 自动做 SQLite `quick_check` 与轮转备份，异常时阻断启动避免静默覆盖。
 - **失败证据三层保留**：管线失败时的原始模型响应按 `data/projects/{pid}/logs/` 转储，并由 `pruneEvidenceFiles` 执行「章节成功即清 / 每阶段保留最近 3 份 / 单项目默认 50MB 上限（可通过 `N2G_PROJECT_LOGS_MAX_BYTES` 调整）」。
 
-> ⚠️ 证据文件含原文与模型响应片段，分享调试日志或提交 issue 前请注意脱敏。
+> ⚠️ **隐私提示**：证据文件含小说原文与模型响应片段，分享日志、截图或提交 issue 之前，请**不要原样粘贴**证据文件内容。
 
 ## 🗺️ 路线图
 
