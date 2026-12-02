@@ -121,7 +121,7 @@ export function StepTimeline({
         <span className="text-xs font-medium text-deep-purple">演出时间线 ({steps.length})</span>
         <button
           onClick={() => onAdd(selectedIndex)}
-          className="flex items-center gap-1 px-2 py-1 text-xs bg-sakura/15 text-deep-purple rounded-lg hover:bg-sakura/25 transition-colors"
+          className="flex items-center gap-1 px-2.5 py-1 text-xs bg-indigo-50 text-primary font-medium rounded-lg border border-indigo-200/70 hover:bg-indigo-100 transition-colors cursor-pointer"
         >
           <Plus className="w-3 h-3" /> 插入步骤
         </button>
@@ -148,9 +148,9 @@ export function StepTimeline({
               onClick={() => onSelect(index)}
               className={`flex items-center gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition-all duration-150 group ${
                 isSelected
-                  ? 'bg-sakura/20 border border-sakura/40 shadow-sm'
+                  ? 'bg-indigo-50/90 border border-indigo-300/80 shadow-xs'
                   : isDragOver
-                    ? 'bg-sakura/10 border border-dashed border-sakura/30'
+                    ? 'bg-indigo-50/50 border border-dashed border-indigo-300'
                     : 'hover:bg-muted border border-transparent'
               }`}
             >

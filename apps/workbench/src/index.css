@@ -3,46 +3,52 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  /* Warm Rose Palette */
-  --color-background: #FFFAF6;
-  --color-foreground: #3D2B1F;
+  /* Luminous Indigo-Violet & Sakura Light-Novel Studio Palette (inspired by promo artworks) */
+  --color-background: #F6F7FD;
+  --color-foreground: #232145;
   --color-card: #FFFFFF;
-  --color-card-foreground: #3D2B1F;
+  --color-card-foreground: #232145;
   --color-popover: #FFFFFF;
-  --color-popover-foreground: #3D2B1F;
-  --color-primary: #C4787A;
+  --color-popover-foreground: #232145;
+  --color-primary: #5B5CE6;
   --color-primary-foreground: #FFFFFF;
-  --color-secondary: #E8B4B8;
-  --color-secondary-foreground: #6B3A3A;
-  --color-muted: #FFF5EE;
-  --color-muted-foreground: #8B7D74;
-  --color-accent: #F5D5CC;
-  --color-accent-foreground: #6B3A3A;
-  --color-destructive: #C75050;
+  --color-secondary: #EEF0FF;
+  --color-secondary-foreground: #3730A3;
+  --color-muted: #F1F2FA;
+  --color-muted-foreground: #666A8E;
+  --color-accent: #FCE7F3;
+  --color-accent-foreground: #9D174D;
+  --color-destructive: #E11D48;
   --color-destructive-foreground: #FFFFFF;
-  --color-border: #F0D5CC;
-  --color-input: #FFF8F3;
-  --color-ring: #C4787A;
-  --color-sidebar: #FFF8F5;
-  --color-sidebar-foreground: #3D2B1F;
-  --color-sidebar-accent: #FDE8E0;
+  --color-border: #E2E5F6;
+  --color-input: #FAFBFD;
+  --color-ring: #6366F1;
+  --color-sidebar: #FFFFFF;
+  --color-sidebar-foreground: #232145;
+  --color-sidebar-accent: #EEF0FF;
 
-  /* Accent Colors */
-  --color-sakura: #E8B4B8;
-  --color-sakura-light: #F7D6DA;
-  --color-sakura-dark: #B05F63;
-  --color-lavender: #D4A89C;
-  --color-deep-purple: #6B3A3A;
-  --color-cream: #FFF7ED;
-  --color-star: #E8A84C;
+  /* Brand & Accent Tokens */
+  --color-sakura: #EC5FA0;
+  --color-sakura-light: #FCE7F3;
+  --color-sakura-dark: #7C5CFF;
+  --color-lavender: #818CF8;
+  --color-deep-purple: #252256;
+  --color-cream: #F8F9FE;
+  --color-star: #F59E0B;
 
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 }
 
 body {
   background-color: var(--color-background);
+  background-image:
+    radial-gradient(62% 52% at 8% -4%, rgba(99, 102, 241, 0.08) 0%, transparent 65%),
+    radial-gradient(55% 48% at 95% 4%, rgba(236, 95, 160, 0.08) 0%, transparent 62%),
+    radial-gradient(50% 45% at 52% 105%, rgba(96, 165, 250, 0.07) 0%, transparent 60%);
+  background-attachment: fixed;
   color: var(--color-foreground);
   font-family: "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 .input {
@@ -56,39 +62,46 @@ body {
 }
 
 .input::placeholder {
-  color: rgba(139, 125, 116, 0.55);
+  color: rgba(102, 106, 142, 0.55);
 }
 
 .input:focus {
   outline: none;
   border-color: var(--color-ring);
-  box-shadow: 0 0 0 2px rgba(196, 120, 122, 0.2);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
 }
 
-/* Soft card shadows — warm tinted */
+/* Luminous airy shadows */
 .shadow-card {
-  box-shadow: 0 2px 12px rgba(196, 120, 122, 0.06), 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 4px 20px rgba(79, 70, 229, 0.06), 0 1px 3px rgba(35, 33, 69, 0.04);
 }
 
 .shadow-card-hover {
-  box-shadow: 0 4px 20px rgba(196, 120, 122, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 10px 28px rgba(91, 92, 230, 0.12), 0 2px 8px rgba(236, 95, 160, 0.06);
 }
 
-/* Warm gradient accent */
+/* Signature promo gradient */
 .gradient-sakura {
-  background: linear-gradient(135deg, #E8B4B8 0%, #D4A89C 50%, #C4787A 100%);
+  background: linear-gradient(135deg, #5B5CE6 0%, #7C5CFF 52%, #EC5FA0 100%);
 }
 
-/* Checkerboard background for transparent PNG preview */
+.text-brand-gradient {
+  background: linear-gradient(90deg, #4F46E5 0%, #7C5CFF 52%, #EC5FA0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Soft periwinkle checkerboard for transparent PNG preview */
 .bg-checkerboard {
-  background-color: #f1f5f9;
+  background-color: #F4F5FB;
   background-image:
-    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
-    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    linear-gradient(45deg, #E5E8F6 25%, transparent 25%),
+    linear-gradient(-45deg, #E5E8F6 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #E5E8F6 75%),
+    linear-gradient(-45deg, transparent 75%, #E5E8F6 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
 }
 
 /* Star sparkle animation */

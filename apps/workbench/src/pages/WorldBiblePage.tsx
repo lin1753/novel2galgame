@@ -220,17 +220,25 @@ export function WorldBiblePage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-deep-purple">2. 角色与世界观 (World Bible v2.0)</h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Pass 0 全书唯一选角台账与标准地点母表——锁定后所有章节统一复用角色 ID、穿搭特征与标准地点
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary via-sakura-dark to-sakura text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-indigo-50 text-primary border border-indigo-200/70 mb-1">
+              Pass 0 · World Bible v2.0
+            </span>
+            <h1 className="text-xl font-bold text-deep-purple">角色与世界观圣经</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              全书唯一选角台账与标准地点母表——锁定后所有章节统一复用角色 ID、穿搭特征与标准地点
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => runMutation.mutate()}
             disabled={runMutation.isPending}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-primary/40 text-sakura-dark hover:bg-sakura/10 text-xs font-medium cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 text-primary hover:bg-indigo-50 text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-xs"
           >
             {runMutation.isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             {runMutation.isPending ? '全书选角扫描中...' : '一键 Pass 0 全书选角'}
@@ -243,7 +251,7 @@ export function WorldBiblePage() {
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border ${
                   draft.lockedByUser
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : 'bg-white border-border text-deep-purple hover:bg-muted/60'
+                    : 'bg-white border-indigo-200 text-deep-purple hover:bg-indigo-50/50'
                 }`}
               >
                 {draft.lockedByUser ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -252,7 +260,7 @@ export function WorldBiblePage() {
               <button
                 onClick={() => saveMutation.mutate(draft)}
                 disabled={saveMutation.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-medium hover:bg-sakura-dark shadow-sm cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-sakura-dark text-white text-xs font-semibold hover:shadow-md shadow-sm shadow-indigo-500/20 cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
                 保存修改
@@ -427,7 +435,7 @@ export function WorldBiblePage() {
                       {char.aliases.map((al) => (
                         <span
                           key={al}
-                          className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sakura/15 text-sakura-dark"
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-50 text-primary border border-indigo-200/70 font-medium"
                         >
                           {al}
                           <button

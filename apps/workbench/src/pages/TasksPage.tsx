@@ -1,6 +1,7 @@
 import { useParams } from 'react-router'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, ListTodo } from 'lucide-react'
 import { useTasks } from '@/hooks/useTasks'
+import { PageHeader } from '@/components/common/PageHeader'
 import type { TaskStatus } from '@novel2gal/core'
 
 const statusLabels: Record<TaskStatus, string> = {
@@ -39,28 +40,33 @@ export function TasksPage() {
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-deep-purple">任务与耗时日志</h2>
-        <button
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-xs text-deep-purple cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-          刷新日志
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Pipeline Telemetry"
+        title="任务与耗时日志"
+        subtitle="追踪结构解析、全书选角与单章管线的执行状态及耗时明细"
+        icon={<ListTodo className="w-5 h-5" />}
+        actions={
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200/80 bg-white/85 hover:bg-indigo-50/70 text-xs font-medium text-deep-purple cursor-pointer disabled:opacity-50 shadow-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+            刷新日志
+          </button>
+        }
+      />
       {isLoading && <p className="text-muted-foreground text-sm">加载中...</p>}
-      <div className="border border-border rounded-xl overflow-x-auto bg-card shadow-card">
+      <div className="border border-indigo-200/70 rounded-2xl overflow-x-auto bg-white/88 backdrop-blur-md shadow-card">
         <table className="w-full text-sm table-fixed min-w-[680px]">
           <colgroup>
             <col className="w-32" />
-            <col className="w-20" />
+            <col className="w-24" />
             <col />
             <col className="w-44" />
             <col className="w-20" />
           </colgroup>
-          <thead className="bg-muted/60">
+          <thead className="bg-indigo-50/70">
             <tr>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">任务类型</th>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">状态</th>

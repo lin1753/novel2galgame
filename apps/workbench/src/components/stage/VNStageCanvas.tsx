@@ -32,6 +32,7 @@ export interface VNStageCanvasProps {
   compact?: boolean
   typewriter?: boolean
   fastForward?: boolean
+  dialogueTheme?: 'light' | 'dark'
   onStageClick?: () => void
   className?: string
   availableAssets?: {
@@ -90,6 +91,7 @@ export function VNStageCanvas({
   compact = false,
   typewriter = false,
   fastForward = false,
+  dialogueTheme = 'light',
   onStageClick,
   className = '',
   availableAssets,
@@ -172,10 +174,13 @@ export function VNStageCanvas({
     .filter(Boolean)
     .join(' ') || undefined
 
+  const isLightBox = dialogueTheme !== 'dark'
+  const textComplete = visibleText.length >= fullText.length && fullText.length > 0
+
   return (
     <div
       onClick={handleContainerClick}
-      className={`relative w-full aspect-video bg-slate-900 overflow-hidden select-none rounded-xl ${cameraClass} ${
+      className={`relative w-full aspect-video bg-gradient-to-b from-[#EAEFFB] via-[#F2EEFE] to-[#FBEAF4] overflow-hidden select-none rounded-2xl ${cameraClass} ${
         onStageClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
@@ -185,7 +190,7 @@ export function VNStageCanvas({
         style={atmosphereFilter ? { filter: atmosphereFilter } : undefined}
       >
         {/* Background Layer */}
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900">
+        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#E8EDFC] via-[#F1EDFD] to-[#FAEBF3]">
           {bgId &&
             bgId !== 'default' &&
             !bgError &&
@@ -209,8 +214,8 @@ export function VNStageCanvas({
             bgError ||
             !bgLoaded ||
             (availableAssets && !availableAssets.backgrounds.has(sanitizeAssetId(bgId)))) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 px-4 text-center pointer-events-none">
-              <span className="text-xs px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/80">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-[#3B3870] px-4 text-center pointer-events-none">
+              <span className="text-xs px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-sm border border-indigo-200/80 shadow-sm">
                 {!bgId || bgId === 'default'
                   ? '暂无背景指令'
                   : `背景占位: ${bgLabel || bgId}`}
@@ -275,15 +280,15 @@ export function VNStageCanvas({
                 />
               ) : (
                 <div className="w-full h-full flex items-end justify-center pb-14 pointer-events-none">
-                  <div className="w-[78%] h-[78%] rounded-t-3xl bg-slate-700/75 border border-sakura/40 backdrop-blur-sm flex flex-col items-center justify-center p-2 text-center shadow-lg">
-                    <User className="w-8 h-8 text-sakura/80 mb-1.5" />
-                    <span className="text-xs font-semibold text-white truncate max-w-full">
+                  <div className="w-[78%] h-[78%] rounded-t-3xl bg-white/82 border border-indigo-200/80 backdrop-blur-md flex flex-col items-center justify-center p-2 text-center shadow-lg">
+                    <User className="w-8 h-8 text-primary/75 mb-1.5" />
+                    <span className="text-xs font-semibold text-[#232145] truncate max-w-full">
                       {char.displayName ?? id}
                     </span>
-                    <span className="text-[10px] text-sakura-light mt-0.5 px-1.5 py-0.5 rounded bg-black/30">
+                    <span className="text-[10px] text-primary mt-0.5 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200/70">
                       {expr}
                     </span>
-                    <span className="text-[9px] text-slate-300 mt-1">待生图</span>
+                    <span className="text-[9px] text-muted-foreground mt-1">待生图</span>
                   </div>
                 </div>
               )}
@@ -318,63 +323,101 @@ export function VNStageCanvas({
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at center, transparent 45%, rgba(15, 23, 42, 0.55) 100%)',
+              'radial-gradient(circle at center, transparent 48%, rgba(91, 92, 230, 0.16) 100%)',
           }}
         />
       )}
 
-      {/* Dialogue / Narration Text Box (DDLC-proportioned ~22% bottom overlay) */}
+      {/* Dialogue / Narration Text Box — Luminous Frosted Glass (light default) or Twilight Indigo (dark) */}
       {!hideUI && textDisplay && (
         <div
-          className={`absolute bottom-2 left-4 right-4 z-30 rounded-2xl border backdrop-blur-md transition-all ${
+          className={`absolute bottom-2.5 left-4 right-4 z-30 rounded-2xl border backdrop-blur-xl transition-all overflow-hidden ${
             compact ? 'px-4 py-2.5' : 'px-6 py-3.5'
           } ${
-            textDisplay.mode === 'thought'
-              ? 'bg-slate-900/72 border-rose-300/30'
-              : textDisplay.mode === 'action'
-                ? 'bg-slate-900/78 border-amber-200/30'
-                : 'bg-slate-950/82 border-white/20 shadow-2xl'
+            isLightBox
+              ? textDisplay.mode === 'thought'
+                ? 'bg-[#FAF5FF]/90 border-purple-200/90 shadow-[0_12px_36px_rgba(124,92,255,0.16)]'
+                : textDisplay.mode === 'action'
+                  ? 'bg-[#FFFBEB]/90 border-amber-200/90 shadow-[0_12px_36px_rgba(245,158,11,0.12)]'
+                  : textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
+                    ? 'bg-white/88 border-indigo-100/95 shadow-[0_12px_36px_rgba(79,70,229,0.14)]'
+                    : 'bg-white/92 border-indigo-200/90 shadow-[0_12px_36px_rgba(79,70,229,0.18)]'
+              : textDisplay.mode === 'thought'
+                ? 'bg-[#221D42]/80 border-purple-300/35 shadow-2xl'
+                : textDisplay.mode === 'action'
+                  ? 'bg-[#251E3A]/80 border-amber-200/35 shadow-2xl'
+                  : 'bg-[#1B1936]/78 border-indigo-200/30 shadow-2xl'
           }`}
         >
+          {/* Top Accent Shimmer Bar */}
+          <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#5B5CE6] via-[#EC5FA0] to-[#60A5FA] opacity-85" />
+
           {(textDisplay.mode === 'dialogue' ||
             textDisplay.mode === 'thought' ||
             textDisplay.mode === 'action') &&
             textDisplay.displayName && (
-              <div className="mb-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sakura/25 border border-sakura/40 text-sakura-light font-semibold text-xs">
+              <div
+                className={`mb-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full font-semibold text-xs shadow-sm ${
+                  isLightBox
+                    ? textDisplay.mode === 'thought'
+                      ? 'bg-gradient-to-r from-[#7C5CFF] to-[#C084FC] text-white'
+                      : textDisplay.mode === 'action'
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-gradient-to-r from-[#5B5CE6] to-[#EC5FA0] text-white'
+                    : 'bg-sakura/30 border border-sakura/45 text-pink-100'
+                }`}
+              >
                 <span>{textDisplay.displayName}</span>
                 {textDisplay.mode === 'thought' && (
-                  <span className="text-[10px] opacity-80">内心</span>
+                  <span className="text-[10px] opacity-85">内心</span>
                 )}
                 {textDisplay.mode === 'action' && (
-                  <span className="text-[10px] text-amber-200 opacity-85">动作</span>
+                  <span className="text-[10px] opacity-90">动作</span>
                 )}
               </div>
             )}
-          <p
-            className={`${compact ? 'text-xs' : 'text-sm'} leading-relaxed ${
-              textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
-                ? 'text-slate-200 italic'
-                : textDisplay.mode === 'thought'
-                  ? 'text-rose-200 italic'
-                  : textDisplay.mode === 'action'
-                    ? 'text-amber-100'
-                    : 'text-white'
-            }`}
-          >
-            {visibleText}
-          </p>
+          <div className="flex items-end justify-between gap-2">
+            <p
+              className={`${compact ? 'text-xs' : 'text-[15px]'} leading-relaxed flex-1 ${
+                isLightBox
+                  ? textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
+                    ? 'text-[#334155]'
+                    : textDisplay.mode === 'thought'
+                      ? 'text-[#4C1D95] italic'
+                      : textDisplay.mode === 'action'
+                        ? 'text-[#78350F]'
+                        : 'text-[#1E1B4B] font-medium'
+                  : textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
+                    ? 'text-indigo-100/90 italic'
+                    : textDisplay.mode === 'thought'
+                      ? 'text-pink-200 italic'
+                      : textDisplay.mode === 'action'
+                        ? 'text-amber-100'
+                        : 'text-white'
+              }`}
+            >
+              {visibleText}
+            </p>
+            {!compact && textComplete && (
+              <span
+                className={`w-2 h-2 rotate-45 shrink-0 mb-1 animate-bounce ${
+                  isLightBox ? 'bg-gradient-to-br from-[#5B5CE6] to-[#EC5FA0]' : 'bg-pink-300'
+                }`}
+              />
+            )}
+          </div>
         </div>
       )}
 
       {!hideUI && !textDisplay && !compact && status !== 'ended' && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-black/50 text-slate-300 text-xs pointer-events-none">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-white/88 backdrop-blur-md border border-indigo-200/80 text-[#3B3870] text-xs font-medium shadow-sm pointer-events-none">
           点击舞台或按右键/空格继续
         </div>
       )}
 
       {status === 'ended' && !hideUI && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
-          <div className="px-6 py-3 rounded-2xl bg-slate-900/90 border border-white/20 text-white text-sm font-medium shadow-xl">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#F6F7FD]/45 backdrop-blur-[2px]">
+          <div className="px-6 py-3 rounded-2xl bg-white/95 border border-indigo-200/90 text-[#232145] text-sm font-semibold shadow-xl">
             当前场景播放结束
           </div>
         </div>

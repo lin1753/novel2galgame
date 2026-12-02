@@ -105,25 +105,32 @@ export function AssetsPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Image className="w-5 h-5 text-sakura" />
-          <h2 className="text-xl font-bold text-deep-purple">立绘与背景工坊</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary via-sakura-dark to-sakura text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
+            <Image className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-indigo-50 text-primary border border-indigo-200/70 mb-1">
+              Asset Pipeline
+            </span>
+            <h2 className="text-xl font-bold text-deep-purple">立绘与背景工坊</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              支持 2D 日式 Galgame 统一画风生图、同脸多表情批量生成与本地图片拖拽替换
+            </p>
+          </div>
         </div>
-        <span className="text-xs text-muted-foreground">
-          支持 AI 重绘（自动透传修改后的提示词）与本地 PNG/JPG 图片拖拽替换
-        </span>
       </div>
 
-      <div className="flex gap-1 border-b border-border">
+      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/85 border border-indigo-200/70 shadow-xs">
         {(['bg', 'character'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 text-sm border-b-2 transition-colors ${
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               activeTab === tab
-                ? 'border-sakura text-deep-purple font-semibold'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-gradient-to-r from-primary to-sakura-dark text-white shadow-sm'
+                : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/70'
             }`}
           >
             {tab === 'bg' ? `场景背景 (${bgCount})` : `角色立绘 (${charCount})`}
@@ -282,25 +289,25 @@ export function AssetsPage() {
 
       {lightbox && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center cursor-pointer"
+          className="fixed inset-0 z-50 bg-[#1A1836]/75 backdrop-blur-sm flex items-center justify-center cursor-pointer p-4"
           onClick={() => setLightbox(null)}
         >
           <div className="relative max-w-[90vw] max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
             <img
               src={lightbox.url}
               alt={lightbox.label}
-              className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl bg-checkerboard"
+              className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl bg-checkerboard border border-indigo-200/60"
             />
-            <p className="absolute bottom-2 left-2 text-white text-sm bg-black/60 px-2.5 py-1 rounded">
+            <p className="absolute bottom-3 left-3 text-deep-purple text-xs font-semibold bg-white/92 backdrop-blur-md border border-indigo-200/80 px-3 py-1 rounded-full shadow-sm">
               {lightbox.label}
             </p>
             <button
               onClick={() => setLightbox(null)}
               aria-label="关闭大图预览"
               title="关闭大图预览"
-              className="absolute top-2 right-2 text-white bg-black/60 rounded-full p-1.5 hover:bg-black/80"
+              className="absolute top-3 right-3 text-deep-purple bg-white/92 border border-indigo-200/80 rounded-full p-1.5 hover:bg-white shadow-sm cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -362,7 +369,7 @@ function AssetCard({
     >
       <div
         className={`relative ${size === 'sm' ? 'h-32' : 'h-36'} ${
-          checkerboard ? 'bg-checkerboard' : 'bg-gradient-to-b from-slate-800 to-slate-900'
+          checkerboard ? 'bg-checkerboard' : 'bg-gradient-to-b from-[#EAEFFB] to-[#F4ECFC]'
         } flex items-center justify-center overflow-hidden group cursor-pointer`}
         onClick={() => {
           if (hasImage) onEnlarge?.()
@@ -377,14 +384,14 @@ function AssetCard({
               className={`w-full h-full ${checkerboard ? 'object-contain' : 'object-cover'}`}
               onError={() => setImgError(true)}
             />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-              <Maximize2 className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="absolute inset-0 bg-indigo-950/0 group-hover:bg-indigo-950/20 transition-colors flex items-center justify-center">
+              <Maximize2 className="w-5 h-5 text-white drop-shadow opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </>
         ) : (
           <div className="text-center p-2">
-            <Image className={`mx-auto ${size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'} text-slate-400`} />
-            <span className="block text-[11px] text-slate-500 mt-1 truncate max-w-[120px]">{label}</span>
+            <Image className={`mx-auto ${size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'} text-indigo-400`} />
+            <span className="block text-[11px] text-[#4E4A7A] mt-1 truncate max-w-[120px] font-medium">{label}</span>
           </div>
         )}
 

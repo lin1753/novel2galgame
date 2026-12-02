@@ -10,11 +10,11 @@ import {
 } from 'lucide-react'
 
 const primaryWorkflowLinks = [
-  { to: 'overview', label: '1. 总览与导出', icon: LayoutDashboard },
-  { to: 'bible', label: '2. 角色与世界观', icon: Users },
-  { to: 'director', label: '3. 剧本导演台', icon: Clapperboard },
-  { to: 'art', label: '4. 立绘与背景工坊', icon: Palette },
-  { to: 'preview', label: '5. 剧院试玩', icon: Play },
+  { to: 'overview', step: '01', label: '总览与导出', icon: LayoutDashboard },
+  { to: 'bible', step: '02', label: '角色与世界观', icon: Users },
+  { to: 'director', step: '03', label: '剧本导演台', icon: Clapperboard },
+  { to: 'art', step: '04', label: '立绘与背景工坊', icon: Palette },
+  { to: 'preview', step: '05', label: '剧院试玩', icon: Play },
 ]
 
 export function ProjectSidebar() {
@@ -22,38 +22,58 @@ export function ProjectSidebar() {
   const base = `/projects/${projectId}`
 
   return (
-    <aside className="w-48 lg:w-52 border-r border-border/60 glass-subtle flex flex-col py-3 shrink-0">
-      <div className="px-4 mb-3 flex items-center gap-2">
-        <Sparkles className="w-4 h-4 text-sakura animate-sparkle" />
-        <span className="text-xs font-medium text-deep-purple/70 uppercase tracking-wider">创作工作台</span>
+    <aside className="w-52 lg:w-56 border-r border-indigo-200/65 bg-white/75 backdrop-blur-md flex flex-col py-4 shrink-0">
+      <div className="px-4 mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-3.5 h-3.5 text-primary animate-sparkle" />
+          <span className="text-[11px] font-semibold text-deep-purple/75 uppercase tracking-wider">
+            创作管线
+          </span>
+        </div>
+        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-primary font-semibold border border-indigo-200/70">
+          5 Steps
+        </span>
       </div>
 
-      <nav className="flex flex-col gap-1 px-2 flex-1">
-        {primaryWorkflowLinks.map(({ to, label, icon: Icon }) => (
+      <nav className="relative flex flex-col gap-1.5 px-2.5 flex-1">
+        {primaryWorkflowLinks.map(({ to, step, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={`${base}/${to}`}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 ${
+              `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 group ${
                 isActive
-                  ? 'bg-gradient-to-r from-sakura/25 to-sakura/10 text-deep-purple font-semibold shadow-sm border border-sakura/30'
-                  : 'text-muted-foreground hover:text-deep-purple hover:bg-sakura/10'
+                  ? 'bg-gradient-to-r from-[#5B5CE6] to-[#7C5CFF] text-white font-semibold shadow-md shadow-indigo-500/20'
+                  : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/75'
               }`
             }
           >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span className="truncate">{label}</span>
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`w-5 h-5 rounded-lg text-[10px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-indigo-50 text-primary group-hover:bg-indigo-100'
+                  }`}
+                >
+                  {step}
+                </span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{label}</span>
+              </>
+            )}
           </NavLink>
         ))}
 
-        <div className="mt-auto pt-3 border-t border-border/50">
+        <div className="mt-auto pt-3 border-t border-indigo-100">
           <NavLink
             to={`${base}/tasks`}
             className={({ isActive }) =>
               `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all duration-200 ${
                 isActive
-                  ? 'bg-sakura/20 text-deep-purple font-medium border border-sakura/25'
-                  : 'text-muted-foreground hover:text-deep-purple hover:bg-sakura/10'
+                  ? 'bg-indigo-50 text-primary font-semibold border border-indigo-200/80'
+                  : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/65'
               }`
             }
           >

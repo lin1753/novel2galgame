@@ -124,8 +124,8 @@ transform bg_thought_blur:
     blur 3.0
     matrixcolor BrightnessMatrix(-0.10)
 
-# === CTC Cursor Animation & Dual Theme (深空灰 / 樱花粉) ===
-default persistent.gui_theme = "dark"
+# === CTC Cursor Animation & Dual Theme (柔雾白框默认 / 暮色暗框切换) ===
+default persistent.gui_theme = "sakura"
 
 transform ctc_bounce:
     yoffset 0
@@ -223,7 +223,8 @@ screen say(who, what):
                 else:
                     background Frame("gui/namebox.png", 12, 12)
                 text who id "who"
-        text what id "what"
+        text what id "what":
+            color ("#232145" if persistent.gui_theme == "sakura" else "#F8FAFC")
         add "ctc_icon" xalign 0.94 yalign 0.88
     use quick_menu
     if not renpy.variant("small"):
@@ -250,8 +251,8 @@ style quick_button:
 style quick_button_text:
     font gui.text_font
     size 15
-    idle_color "#ffffff99"
-    hover_color "#f5a9c8"
+    idle_color ("#3730A3cc" if persistent.gui_theme == "sakura" else "#ffffffaa")
+    hover_color "#EC5FA0"
 
 style window:
     background Frame("gui/textbox.png", 16, 16)

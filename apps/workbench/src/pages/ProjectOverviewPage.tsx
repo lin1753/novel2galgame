@@ -178,7 +178,7 @@ export function ProjectOverviewPage() {
       </div>
 
       {/* Five-step Creation Progress Bar matching Sidebar */}
-      <div className="border border-border rounded-2xl p-4 bg-card shadow-card grid grid-cols-2 md:grid-cols-5 gap-2.5">
+      <div className="border border-indigo-200/65 rounded-2xl p-4 bg-white/85 backdrop-blur-md shadow-card grid grid-cols-2 md:grid-cols-5 gap-2.5">
         {[
           { idx: 1, title: '导入与分章', done: step1Done, detail: `${project.totalChapters} 章`, to: `/projects/${projectId}/overview` },
           {
@@ -195,14 +195,14 @@ export function ProjectOverviewPage() {
           <Link
             key={st.idx}
             to={st.to}
-            className={`px-3 py-2.5 rounded-xl border text-xs transition-colors hover:border-primary/40 ${
-              st.done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-muted/40 border-border/60'
+            className={`px-3 py-2.5 rounded-xl border text-xs transition-all hover:border-primary/50 hover:-translate-y-0.5 ${
+              st.done ? 'bg-indigo-50/75 border-indigo-200' : 'bg-[#F6F7FD] border-indigo-100'
             }`}
           >
             <div className="flex items-center gap-1.5 font-semibold text-deep-purple">
               <span
-                className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
-                  st.done ? 'bg-emerald-600 text-white' : 'bg-sakura/30 text-deep-purple'
+                className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                  st.done ? 'bg-gradient-to-br from-primary to-sakura-dark text-white' : 'bg-indigo-100 text-primary'
                 }`}
               >
                 {st.done ? '✓' : st.idx}
@@ -389,13 +389,13 @@ export function ProjectOverviewPage() {
         )}
 
         {autoExportLog.length > 0 && (
-          <div className="rounded-xl bg-slate-900 p-3 max-h-40 overflow-y-auto font-mono text-xs">
+          <div className="rounded-xl bg-[#F4F5FC] border border-indigo-200/75 p-3.5 max-h-40 overflow-y-auto font-mono text-xs space-y-1">
             {autoExportLog.slice(-50).map((line, i) => (
-              <p key={i} className="text-emerald-400">
+              <p key={i} className="text-[#2E2B5F] leading-relaxed">
                 {line}
               </p>
             ))}
-            {autoExportRunning && <p className="text-amber-300 animate-pulse">处理中...</p>}
+            {autoExportRunning && <p className="text-primary font-semibold animate-pulse">处理中...</p>}
           </div>
         )}
       </div>

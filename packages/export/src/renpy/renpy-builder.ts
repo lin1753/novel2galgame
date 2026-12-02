@@ -367,39 +367,50 @@ export class RenPyBuilder implements GameBuilder {
       const textboxSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="160" viewBox="0 0 1280 160">
         <defs>
           <linearGradient id="tbGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#1e172a" stop-opacity="0.88"/>
-            <stop offset="100%" stop-color="#110d1b" stop-opacity="0.93"/>
+            <stop offset="0%" stop-color="#252248" stop-opacity="0.78"/>
+            <stop offset="100%" stop-color="#1a1836" stop-opacity="0.86"/>
           </linearGradient>
         </defs>
-        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbGrad)" stroke="#f5a9c8" stroke-opacity="0.55" stroke-width="2"/>
-        <line x1="204" y1="14" x2="1076" y2="14" stroke="#ffd8e8" stroke-opacity="0.28" stroke-width="1.5"/>
+        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbGrad)" stroke="#a5b4fc" stroke-opacity="0.55" stroke-width="2"/>
+        <line x1="204" y1="14" x2="1076" y2="14" stroke="#f9a8d4" stroke-opacity="0.35" stroke-width="1.5"/>
       </svg>`;
       const nameboxSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="46" viewBox="0 0 240 46">
         <defs>
           <linearGradient id="nbGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#f28cb6" stop-opacity="0.94"/>
-            <stop offset="100%" stop-color="#d46a9c" stop-opacity="0.94"/>
+            <stop offset="0%" stop-color="#5b5ce6" stop-opacity="0.95"/>
+            <stop offset="100%" stop-color="#ec5fa0" stop-opacity="0.95"/>
           </linearGradient>
         </defs>
-        <rect x="2" y="2" width="236" height="42" rx="12" ry="12" fill="url(#nbGrad)" stroke="#ffe8f2" stroke-opacity="0.7" stroke-width="1.5"/>
+        <rect x="2" y="2" width="236" height="42" rx="12" ry="12" fill="url(#nbGrad)" stroke="#eef2ff" stroke-opacity="0.75" stroke-width="1.5"/>
       </svg>`;
       const textboxPng = path.join(guiDir, "textbox.png");
       const nameboxPng = path.join(guiDir, "namebox.png");
       const textboxSakuraSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="160" viewBox="0 0 1280 160">
         <defs>
           <linearGradient id="tbsGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#fff5f8" stop-opacity="0.92"/>
-            <stop offset="100%" stop-color="#ffe4ee" stop-opacity="0.95"/>
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.90"/>
+            <stop offset="100%" stop-color="#f3f4ff" stop-opacity="0.94"/>
+          </linearGradient>
+          <linearGradient id="tbsAccent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#5b5ce6"/>
+            <stop offset="50%" stop-color="#ec5fa0"/>
+            <stop offset="100%" stop-color="#60a5fa"/>
           </linearGradient>
         </defs>
-        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbsGrad)" stroke="#e879a8" stroke-opacity="0.85" stroke-width="2.5"/>
-        <line x1="204" y1="14" x2="1076" y2="14" stroke="#f9a8d4" stroke-opacity="0.55" stroke-width="1.5"/>
+        <rect x="180" y="6" width="920" height="144" rx="18" ry="18" fill="url(#tbsGrad)" stroke="#c7d2fe" stroke-opacity="0.9" stroke-width="2"/>
+        <rect x="200" y="7" width="880" height="3" rx="1.5" fill="url(#tbsAccent)" fill-opacity="0.85"/>
       </svg>`;
       const nameboxSakuraSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="46" viewBox="0 0 240 46">
-        <rect x="2" y="2" width="236" height="42" rx="12" ry="12" fill="#db5a94" fill-opacity="0.95" stroke="#fff0f6" stroke-width="1.5"/>
+        <defs>
+          <linearGradient id="nbsGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#5b5ce6" stop-opacity="0.96"/>
+            <stop offset="100%" stop-color="#ec5fa0" stop-opacity="0.96"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="236" height="42" rx="14" ry="14" fill="url(#nbsGrad)" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.5"/>
       </svg>`;
       const ctcSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-        <polygon points="4,7 20,7 12,18" fill="#f5a9c8" stroke="#ffffff" stroke-width="1.5"/>
+        <polygon points="4,7 20,7 12,18" fill="#5b5ce6" stroke="#ffffff" stroke-width="1.5"/>
       </svg>`;
       const textboxSakuraPng = path.join(guiDir, "textbox_sakura.png");
       const nameboxSakuraPng = path.join(guiDir, "namebox_sakura.png");

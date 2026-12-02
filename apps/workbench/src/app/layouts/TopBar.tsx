@@ -14,8 +14,8 @@ const links = [
 
 function LogoIcon() {
   return (
-    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-sakura to-[#D4A89C] flex items-center justify-center shadow-sm shrink-0">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#5B5CE6] via-[#7C5CFF] to-[#EC5FA0] flex items-center justify-center shadow-sm shadow-indigo-500/25 shrink-0">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
         <path d="M8 7h6" />
         <path d="M8 11h4" />
@@ -38,20 +38,20 @@ export function TopBar() {
     cfgV2?.connections.find((c) => c.id === id)?.name ?? '未绑定'
 
   return (
-    <header className="h-14 border-b border-border/60 flex items-center px-3 md:px-5 gap-2 md:gap-4 glass-subtle shrink-0 overflow-hidden">
+    <header className="h-14 border-b border-indigo-200/65 bg-white/82 backdrop-blur-md flex items-center px-3 md:px-5 gap-2 md:gap-4 shrink-0 overflow-hidden shadow-[0_1px_12px_rgba(79,70,229,0.04)]">
       <div className="flex items-center gap-2.5 min-w-0">
-        <Link to="/" className="flex items-center gap-2 hover:opacity-85 transition-opacity min-w-0">
+        <Link to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity min-w-0">
           <LogoIcon />
-          <span className="font-bold text-sm md:text-base text-deep-purple truncate">
+          <span className="font-bold text-sm md:text-base text-brand-gradient truncate">
             All Novel Can Be Galgame
           </span>
         </Link>
 
         {projectId && project && (
-          <div className="hidden md:flex items-center gap-2 pl-3 ml-1 border-l border-border/70 min-w-0">
-            <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span className="text-sm font-medium text-deep-purple truncate max-w-[160px]" title={project.title}>
-              《{project.title}》
+          <div className="hidden md:flex items-center gap-1.5 pl-3 ml-1 border-l border-indigo-200/70 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50/90 border border-indigo-200/70 text-xs font-semibold text-deep-purple truncate max-w-[180px]" title={project.title}>
+              <BookOpen className="w-3 h-3 text-primary shrink-0" />
+              <span className="truncate">《{project.title}》</span>
             </span>
           </div>
         )}
@@ -62,14 +62,14 @@ export function TopBar() {
         {cfgV2 && (
           <Link
             to="/config"
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/85 border border-border/80 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-deep-purple transition-colors min-w-0"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F6F7FD] border border-indigo-200/75 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-deep-purple transition-colors min-w-0"
             title="点击配置或预检模型槽位"
           >
             <Cpu className="w-3 h-3 text-primary shrink-0" />
             <span className="truncate max-w-[130px]">主脑: {findConnName(cfgV2.roleSlots.textDirector.connectionId)}</span>
-            <span className="opacity-40">|</span>
+            <span className="opacity-35">|</span>
             <span className="truncate max-w-[130px]">解析: {findConnName(cfgV2.roleSlots.textFast.connectionId)}</span>
-            <span className="opacity-40">|</span>
+            <span className="opacity-35">|</span>
             <span className="truncate max-w-[130px]">生图: {findConnName(cfgV2.roleSlots.imageCloud.connectionId)}</span>
           </Link>
         )}
@@ -77,7 +77,7 @@ export function TopBar() {
         {projectId && running && (
           <Link
             to={`/projects/${projectId}/overview`}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-medium shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-primary text-[11px] font-medium shrink-0"
           >
             <Loader2 className="w-3 h-3 animate-spin" />
             <span>后台运行中 ({stats.completed}/{stats.total || '?'})</span>
@@ -94,10 +94,10 @@ export function TopBar() {
             title={label}
             aria-label={label}
             className={({ isActive }) =>
-              `flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-sm transition-all duration-200 ${
+              `flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-sm transition-all duration-200 ${
                 isActive
-                  ? 'bg-sakura/20 text-deep-purple font-medium shadow-sm'
-                  : 'text-muted-foreground hover:text-deep-purple hover:bg-sakura/10'
+                  ? 'bg-gradient-to-r from-primary/15 to-sakura/15 text-primary font-semibold border border-indigo-200/80 shadow-xs'
+                  : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/70'
               }`
             }
           >

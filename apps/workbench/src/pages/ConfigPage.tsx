@@ -491,7 +491,7 @@ export function ConfigPage() {
 
       {/* Edit/Create Modal */}
       {editingConn && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#1A1836]/45 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
             <h3 className="text-lg font-bold text-deep-purple">
               {isNewConn ? '新建供应商连接' : `编辑连接: ${editingConn.name}`}

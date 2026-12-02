@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Upload, Sparkles, FileText } from 'lucide-react'
 import { projectService } from '@/services/projects'
+import { PageHeader } from '@/components/common/PageHeader'
+import { GlassCard } from '@/components/common/GlassCard'
 
 /** Fix garbled Chinese filenames from multipart upload on Windows */
 function fixFileName(name: string): string {
@@ -48,13 +50,15 @@ export function NewProjectPage() {
   }
 
   return (
-    <div className="p-6 max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-deep-purple flex items-center gap-2 mb-6">
-        <Sparkles className="w-6 h-6 text-primary" />
-        新建项目
-      </h1>
+    <div className="p-6 max-w-2xl mx-auto space-y-6">
+      <PageHeader
+        eyebrow="Step 0 · Import"
+        title="新建视觉小说项目"
+        subtitle="上传 UTF-8 或 GB18030 小说 txt 文件，自动完成编码修复与轻小说卷章切分"
+        icon={<Sparkles className="w-5 h-5" />}
+      />
 
-      <div className="space-y-6">
+      <GlassCard hover={false} className="p-6 space-y-6">
         {/* File Upload */}
         <div>
           <label className="block text-sm font-medium text-deep-purple mb-2">选择小说文件</label>
@@ -137,7 +141,7 @@ export function NewProjectPage() {
         >
           {isCreating ? '创建中...' : !file ? '请先选择 .txt 小说文件' : '创建项目并导入'}
         </button>
-      </div>
+      </GlassCard>
     </div>
   )
 }

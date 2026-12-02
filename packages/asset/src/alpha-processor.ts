@@ -1,6 +1,32 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import sharp from "sharp";
+
+const requireFromHere = createRequire(import.meta.url);
+
+export interface ImglyResolvedPaths {
+  entryPath: string;
+  entryUrl: string;
+  publicPath: string;
+}
+
+/** Resolve the installed `@imgly/background-removal-node` module path and ONNX asset directory (`publicPath`). */
+export function resolveImglyPackagePaths(): ImglyResolvedPaths | null {
+  try {
+    const entryPath = requireFromHere.resolve("@imgly/background-removal-node");
+    const distDir = path.dirname(entryPath);
+    const dirUrl = pathToFileURL(distDir).href;
+    return {
+      entryPath,
+      entryUrl: pathToFileURL(entryPath).href,
+      publicPath: dirUrl.endsWith("/") ? dirUrl : `${dirUrl}/`,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export interface AlphaProcessOptions {
   /** White/backdrop brightness threshold (0-255). Default: 228 */
@@ -49,8 +75,8 @@ export async function removeWhiteBackground(
   options: AlphaProcessOptions = {},
   outputPath?: string,
 ): Promise<number> {
-  const tolerance = options.colorTolerance ?? 42;
-  const threshold = options.whiteThreshold ?? 228;
+  const tolerance = options.colorTolerance ?? 28;
+  const threshold = options.whiteThreshold ?? 238;
   const feather = options.featherRadius ?? 1;
   const inputBuffer = fs.readFileSync(filePath);
 
@@ -61,17 +87,21 @@ export async function removeWhiteBackground(
   const { width, height, channels } = info;
   if (channels < 4 || width === 0 || height === 0) return 0;
 
-  // Estimate border backdrop color from corners
-  const cornerCoords = [
-    [0, 0],
-    [width - 1, 0],
-    [0, height - 1],
-    [width - 1, height - 1],
+  // Estimate border backdrop color from upper perimeter zones (avoids wide skirts at bottom skewing the mean)
+  const ux0 = Math.min(width - 1, 2);
+  const ux1 = Math.max(0, width - 3);
+  const uy0 = Math.min(height - 1, 2);
+  const uy1 = Math.min(height - 1, Math.floor(height * 0.15));
+  const sampleCoords = [
+    [ux0, uy0],
+    [ux1, uy0],
+    [ux0, uy1],
+    [ux1, uy1],
   ];
   let sumR = 0;
   let sumG = 0;
   let sumB = 0;
-  for (const [cx, cy] of cornerCoords) {
+  for (const [cx, cy] of sampleCoords) {
     const off = (cy! * width + cx!) * 4;
     sumR += data[off]!;
     sumG += data[off + 1]!;
@@ -80,6 +110,9 @@ export async function removeWhiteBackground(
   const bgR = sumR / 4;
   const bgG = sumG / 4;
   const bgB = sumB / 4;
+  const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+  const isBrightBg = bgLuma >= 220;
+  const lineartBarrierLuma = isBrightBg ? 175 : 140;
 
   const lumaAt = (px: number) => {
     const o = px * 4;
@@ -92,15 +125,13 @@ export async function removeWhiteBackground(
     const g = data[o + 1]!;
     const b = data[o + 2]!;
     if (data[o + 3]! === 0) return true;
-    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    const lowChroma = maxC - minC <= 34;
-    const brightWhite = r >= threshold && g >= threshold && b >= threshold;
     const luma = lumaAt(px);
-    // Lineart barrier: never clear dark outlines or strongly colored clothing
-    if (luma < 140) return false;
-    return brightWhite || (dist <= tolerance && lowChroma);
+    // Lineart barrier: never clear dark or anti-aliased anime outlines
+    if (luma < lineartBarrierLuma) return false;
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    if (dist <= tolerance) return true;
+    if (isBrightBg && r >= threshold && g >= threshold && b >= threshold) return true;
+    return false;
   };
 
   const visited = new Uint8Array(width * height);
@@ -117,9 +148,14 @@ export async function removeWhiteBackground(
     }
   };
 
+  // Seed strictly from top/left/right outer borders and bottom outer 6% corners so white clothing touching bottom edge is never punctured
   for (let x = 0; x < width; x++) {
     trySeed(x);
+  }
+  const cornerSpan = Math.max(4, Math.floor(width * 0.06));
+  for (let x = 0; x < cornerSpan; x++) {
     trySeed((height - 1) * width + x);
+    trySeed((height - 1) * width + (width - 1 - x));
   }
   for (let y = 0; y < height; y++) {
     trySeed(y * width);
@@ -142,7 +178,7 @@ export async function removeWhiteBackground(
       visited[nIdx] = 1;
       if (!isBackdropLike(nIdx)) return;
       // Edge-gradient guard: halt BFS on sudden luminance cliffs (dark thin lines / shading boundary)
-      if (Math.abs(lumaAt(nIdx) - curLuma) > 55) return;
+      if (Math.abs(lumaAt(nIdx) - curLuma) > 36) return;
       queue[tail++] = nIdx;
     };
 
@@ -215,10 +251,71 @@ export async function hasTransparency(filePath: string): Promise<boolean> {
 }
 
 /**
+ * Check whether >= 75% of upper & side perimeter pixels closely match the upper-corner
+ * studio backdrop color (Euclidean RGB distance <= 32).
+ * 2D cel-shaded anime sprites generated on solid white backgrounds should use lineart-protected
+ * border floodfill first, avoiding photo-saliency ONNX models eating white sailor uniforms.
+ */
+export async function isUniformStudioBackdrop(filePath: string): Promise<boolean> {
+  const { data, info } = await sharp(fs.readFileSync(filePath))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  if (channels < 4 || width < 4 || height < 4) return false;
+
+  const ux0 = 2;
+  const ux1 = width - 3;
+  const uy0 = 2;
+  const uy1 = Math.min(height - 1, Math.floor(height * 0.15));
+  const corners = [
+    [ux0, uy0],
+    [ux1, uy0],
+    [ux0, uy1],
+    [ux1, uy1],
+  ];
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  for (const [cx, cy] of corners) {
+    const off = (cy! * width + cx!) * 4;
+    sumR += data[off]!;
+    sumG += data[off + 1]!;
+    sumB += data[off + 2]!;
+  }
+  const bgR = sumR / 4;
+  const bgG = sumG / 4;
+  const bgB = sumB / 4;
+
+  const samples: number[] = [];
+  const stepX = Math.max(1, Math.floor(width / 64));
+  const stepY = Math.max(1, Math.floor(height / 64));
+  for (let x = 0; x < width; x += stepX) {
+    samples.push(x * 4);
+  }
+  const sideMaxY = Math.floor(height * 0.6);
+  for (let y = 0; y < sideMaxY; y += stepY) {
+    samples.push((y * width) * 4);
+    samples.push((y * width + width - 1) * 4);
+  }
+  if (samples.length === 0) return false;
+
+  let matchCount = 0;
+  for (const off of samples) {
+    const dist = Math.hypot(data[off]! - bgR, data[off + 1]! - bgG, data[off + 2]! - bgB);
+    if (dist <= 32) matchCount++;
+  }
+  return matchCount / samples.length >= 0.75;
+}
+
+/**
  * Three-tier character transparency pipeline:
  *  - Tier 1: Keep native alpha when provider already returned clean cutout (`>= 5%` transparent).
- *  - Tier 2: Optional `@imgly/background-removal-node` if installed.
- *  - Tier 3: Lineart-protected border floodfill + 1px de-fringe.
+ *  - Solid Studio Backdrop Fast-Path (`Tier 3`): When outer perimeter is uniform solid color
+ *    (e.g. 2D anime sprite on pure white), run lineart-protected border floodfill so enclosed
+ *    white clothing/sailor uniforms remain 100% opaque.
+ *  - Tier 2 (Complex / Scenic Backdrop): Optional `@imgly/background-removal-node` ONNX matting
+ *    with fallback to Tier 3.
  */
 export async function processCharacterTransparency(
   inputPath: string,
@@ -235,27 +332,61 @@ export async function processCharacterTransparency(
     return { tier: 1, transparentRatio: initialRatio };
   }
 
-  // Tier 2: Optional local ONNX background removal runtime package (bypassed in Vitest unit tests unless explicitly enabled)
+  // Fast-path: 2D cel-shaded sprite on uniform solid studio backdrop -> preserve white outfits via floodfill
+  const isUniform = await isUniformStudioBackdrop(inputPath);
+  if (isUniform) {
+    const ratio = await removeWhiteBackground(inputPath, {}, dest);
+    return { tier: 3, transparentRatio: ratio };
+  }
+
+  // Tier 2: Non-uniform/scenic background -> Optional local ONNX matting (bypassed in Vitest unless enabled)
   const allowOnnx = options?.allowOnnx ?? process.env.VITEST !== "true";
   if (allowOnnx) {
     try {
-      const modName = "@imgly/background-removal-node";
-      const bgRemoval = (await import(/* @vite-ignore */ modName).catch(() => null)) as
-        | { removeBackground?: (src: Buffer) => Promise<Blob | Buffer> }
-        | null;
-      if (bgRemoval && typeof bgRemoval.removeBackground === "function") {
-        const result = await bgRemoval.removeBackground(fs.readFileSync(inputPath));
-        const buf = Buffer.isBuffer(result)
-          ? result
-          : Buffer.from(await (result as Blob).arrayBuffer());
-        const outPng = await sharp(buf).png().toBuffer();
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, outPng);
-        const ratio = await getTransparentRatio(dest);
-        return { tier: 2, transparentRatio: ratio };
+      const resolved = resolveImglyPackagePaths();
+      if (resolved) {
+        const bgRemoval = (await import(/* @vite-ignore */ resolved.entryUrl).catch(() => null)) as
+          | { removeBackground?: (src: Blob | Buffer, config?: Record<string, unknown>) => Promise<Blob | Buffer> }
+          | null;
+        if (bgRemoval && typeof bgRemoval.removeBackground === "function") {
+          const inputBlob = new Blob([fs.readFileSync(inputPath)], { type: "image/png" });
+          const model = process.env.N2G_MATTING_MODEL === "small" ? "small" : "medium";
+          const result = await bgRemoval.removeBackground(inputBlob, {
+            publicPath: resolved.publicPath,
+            model,
+          });
+          const buf = Buffer.isBuffer(result)
+            ? result
+            : Buffer.from(await (result as Blob).arrayBuffer());
+          const { data: rawData, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+          const totalPx = info.width * info.height || 1;
+          let transPx = 0;
+          for (let i = 3; i < rawData.length; i += 4) {
+            const a = rawData[i]!;
+            if (a < 12) rawData[i] = 0;
+            else if (a > 240) rawData[i] = 255;
+            if (rawData[i]! < 128) transPx++;
+          }
+          const ratio = transPx / totalPx;
+          if (ratio > 0.03 && ratio < 0.96) {
+            const outPng = await sharp(rawData, {
+              raw: { width: info.width, height: info.height, channels: 4 },
+            })
+              .png()
+              .toBuffer();
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.writeFileSync(dest, outPng);
+            return { tier: 2, transparentRatio: ratio };
+          }
+          console.warn(
+            `[AlphaProcessor] Tier-2 ONNX returned suspicious transparentRatio=${ratio.toFixed(3)}; falling back to Tier-3`,
+          );
+        }
       }
-    } catch {
-      // Fall through deterministically to Tier 3
+    } catch (err) {
+      console.warn(
+        `[AlphaProcessor] Tier-2 ONNX matting failed, falling back to Tier-3: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 

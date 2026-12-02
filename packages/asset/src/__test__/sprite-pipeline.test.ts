@@ -9,6 +9,8 @@ import {
   normalizeSpriteTo960,
   compositeFaceOverAnchor,
   slice2x2ExpressionSheet,
+  resolveImglyPackagePaths,
+  isUniformStudioBackdrop,
 } from "../alpha-processor.js";
 import { ProviderImageProducer } from "../provider-image-producer.js";
 
@@ -295,5 +297,75 @@ describe("Dual-track sprite transparency, 960x960 normalizer & compositing (Phas
     expect(bgPrompt).not.toMatch(/crowd of students/i);
     expect(bgPrompt).toMatch(/no readable text/i);
     expect(bgPrompt).toMatch(/2D Japanese anime/i);
+  });
+
+  it("Tier-3 floodfill preserves bottom-bleeding white sailor blouse even without a bottom black outline", async () => {
+    const dir = makeTmpDir();
+    const width = 200;
+    const height = 200;
+    const raw = Buffer.alloc(width * height * 4, 255);
+    const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+      if (x < 0 || x >= width || y < 0 || y >= height) return;
+      const o = (y * width + x) * 4;
+      raw[o] = r;
+      raw[o + 1] = g;
+      raw[o + 2] = b;
+      raw[o + 3] = 255;
+    };
+
+    // Draw open-bottom torso outline (side lines only, NO bottom border at y=199)
+    for (let y = 70; y < height; y++) {
+      for (let t = 0; t < 3; t++) {
+        setPx(55 + t, y, 24, 24, 30);
+        setPx(145 - t, y, 24, 24, 30);
+      }
+    }
+    for (let x = 55; x <= 145; x++) {
+      for (let t = 0; t < 3; t++) setPx(x, 70 + t, 24, 24, 30);
+    }
+
+    const spritePath = path.join(dir, "open_bottom_sailor.png");
+    fs.writeFileSync(spritePath, await sharp(raw, { raw: { width, height, channels: 4 } }).png().toBuffer());
+
+    const res = await processCharacterTransparency(spritePath, spritePath);
+    expect(res.tier).toBe(3);
+
+    const { data } = await sharp(fs.readFileSync(spritePath)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(data[3]).toBe(0); // Top-left corner transparent
+    expect(data[((height - 3) * width + 100) * 4 + 3]).toBe(255); // Bottom-edge center white blouse opaque!
+    expect(data[(Math.round(height * 0.72) * width + 100) * 4 + 3]).toBe(255); // Mid-chest opaque!
+  });
+
+  it("resolveImglyPackagePaths locates ONNX runtime resources.json on disk", () => {
+    const resolved = resolveImglyPackagePaths();
+    expect(resolved).not.toBeNull();
+    if (resolved) {
+      const distDir = path.dirname(resolved.entryPath);
+      expect(fs.existsSync(path.join(distDir, "resources.json"))).toBe(true);
+    }
+  });
+
+  it("isUniformStudioBackdrop distinguishes solid-white studio sprites from textured scenic backgrounds", async () => {
+    const dir = makeTmpDir();
+    const solidPath = path.join(dir, "solid.png");
+    fs.writeFileSync(solidPath, await createSyntheticSpriteBuffer(200, 200));
+    expect(await isUniformStudioBackdrop(solidPath)).toBe(true);
+
+    // Build a multi-colored gradient scenic backdrop across top & side borders
+    const scenicPath = path.join(dir, "scenic.png");
+    const w = 160;
+    const h = 160;
+    const raw = Buffer.alloc(w * h * 4, 255);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        raw[o] = (x * 2) % 256;
+        raw[o + 1] = (y * 2) % 256;
+        raw[o + 2] = ((x + y) * 3) % 256;
+        raw[o + 3] = 255;
+      }
+    }
+    fs.writeFileSync(scenicPath, await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer());
+    expect(await isUniformStudioBackdrop(scenicPath)).toBe(false);
   });
 });

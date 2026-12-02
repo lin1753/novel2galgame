@@ -362,10 +362,10 @@ export function DirectorStudioPage() {
                     setSelectedChapterId(ch.chapterId)
                     setSelectedSceneId(null)
                   }}
-                  className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                  className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
                     isExpanded
-                      ? 'bg-sakura/20 text-deep-purple font-semibold'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                      ? 'bg-indigo-50 text-primary font-semibold border border-indigo-200/80 shadow-xs'
+                      : 'text-muted-foreground hover:bg-indigo-50/60 hover:text-deep-purple'
                   }`}
                 >
                   {isExpanded ? (
