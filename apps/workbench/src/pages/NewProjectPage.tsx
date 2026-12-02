@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Upload, Sparkles, FileText } from 'lucide-react'
+import { Upload, BookOpen, FileText } from 'lucide-react'
 import { projectService } from '@/services/projects'
 import { PageHeader } from '@/components/common/PageHeader'
 import { GlassCard } from '@/components/common/GlassCard'
@@ -8,10 +8,8 @@ import { GlassCard } from '@/components/common/GlassCard'
 /** Fix garbled Chinese filenames from multipart upload on Windows */
 function fixFileName(name: string): string {
   try {
-    // Convert back to Latin-1 bytes, then decode as UTF-8
     const bytes = new Uint8Array([...name].map(c => c.charCodeAt(0) & 0xff))
     const decoded = new TextDecoder('utf-8').decode(bytes)
-    // If it contains CJK characters, the recovery worked
     if (/[一-鿿]/.test(decoded)) return decoded
   } catch {}
   return name
@@ -52,16 +50,16 @@ export function NewProjectPage() {
   return (
     <div className="p-6 max-w-2xl mx-auto space-y-6">
       <PageHeader
-        eyebrow="Step 0 · Import"
-        title="新建视觉小说项目"
+        eyebrow="导入原稿"
+        title="新建视觉小说企划"
         subtitle="上传 UTF-8 或 GB18030 小说 txt 文件，自动完成编码修复与轻小说卷章切分"
-        icon={<Sparkles className="w-5 h-5" />}
+        icon={<BookOpen className="w-5 h-5" />}
       />
 
-      <GlassCard hover={false} className="p-6 space-y-6">
+      <GlassCard variant="ink" hover={false} className="p-6 space-y-6">
         {/* File Upload */}
         <div>
-          <label className="block text-sm font-medium text-deep-purple mb-2">选择小说文件</label>
+          <label className="block text-sm font-semibold text-[#1E243B] mb-2">选择小说原稿文件</label>
           <div
             role="button"
             tabIndex={0}
@@ -83,19 +81,22 @@ export function NewProjectPage() {
               const dropped = e.dataTransfer.files?.[0] ?? null
               if (dropped) acceptFile(dropped)
             }}
-            className={`border-2 border-dashed rounded-2xl p-10 text-center transition-colors bg-card shadow-card cursor-pointer ${
+            className={`border-2 border-dashed rounded-2xl p-8 text-center transition-colors cursor-pointer ${
               dragging
-                ? 'border-primary bg-sakura/10'
-                : 'border-primary/40 hover:border-primary'
+                ? 'border-[#2575FC] bg-[#EBF3FF]'
+                : 'border-[#93C5FD] bg-[#FAF9F5] hover:border-[#2575FC] hover:bg-[#F5F9FF]'
             }`}
           >
-            <Upload className="w-10 h-10 mx-auto mb-3 text-primary" />
-            <p className="text-sm font-medium text-deep-purple mb-1">
+            <div className="flex items-center justify-center gap-3 mb-2">
+              <img src="/mascots/chibi-novel.png" alt="导入小说" className="w-14 h-16 object-contain select-none" />
+              <Upload className="w-7 h-7 text-[#2575FC]" />
+            </div>
+            <p className="text-sm font-semibold text-[#1E243B] mb-1">
               {file ? '点击或拖拽替换 .txt 小说文件' : '拖拽 .txt 小说文件到此处，或点击浏览选择'}
             </p>
-            <p className="text-xs text-muted-foreground mb-4">支持 UTF-8 / GBK 自动转码与章节结构识别</p>
-            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-primary/40 bg-sakura/15 text-deep-purple text-xs font-semibold hover:bg-sakura/25">
-              <FileText className="w-3.5 h-3.5" />
+            <p className="text-xs text-[#5C647D] mb-4">支持 UTF-8 / GB18030 / GBK 自动转码与章节结构识别</p>
+            <span className="btn-manga-outline px-4 py-2 text-xs">
+              <FileText className="w-3.5 h-3.5 text-[#2575FC]" />
               {file ? '重新选择文件' : '浏览本地 .txt 文件'}
             </span>
             <input
@@ -107,28 +108,28 @@ export function NewProjectPage() {
             />
           </div>
           {file && (
-            <div className="mt-2 px-3 py-2 rounded-xl bg-sakura/10 border border-primary/25 text-sm flex items-center justify-between">
-              <span className="text-deep-purple font-medium truncate">{fixFileName(file.name)}</span>
-              <span className="text-muted-foreground ml-2 shrink-0">({(file.size / 1024).toFixed(0)} KB)</span>
+            <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#EBF3FF] border border-[#93C5FD] text-sm flex items-center justify-between">
+              <span className="text-[#1E243B] font-semibold truncate">{fixFileName(file.name)}</span>
+              <span className="text-[#5C647D] ml-2 shrink-0 font-mono text-xs">({(file.size / 1024).toFixed(0)} KB)</span>
             </div>
           )}
         </div>
 
         {/* Project Title */}
         <div>
-          <label className="block text-sm font-medium text-deep-purple mb-2">项目名称</label>
+          <label className="block text-sm font-semibold text-[#1E243B] mb-2">企划名称</label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="默认使用文件名"
-            className="w-full px-4 py-2.5 bg-card border border-border rounded-xl placeholder:text-muted-foreground/55 focus:ring-2 focus:ring-ring focus:outline-none"
+            className="input w-full px-4 py-2.5"
           />
         </div>
 
         {/* Error */}
         {error && (
-          <div className="px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+          <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-300 text-sm text-rose-800">
             {error}
           </div>
         )}
@@ -137,9 +138,9 @@ export function NewProjectPage() {
         <button
           onClick={handleCreate}
           disabled={!file || isCreating}
-          className="w-full px-6 py-3 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-semibold transition-all hover:shadow-lg text-base cursor-pointer disabled:cursor-not-allowed disabled:from-muted disabled:to-muted disabled:text-muted-foreground disabled:border disabled:border-border disabled:shadow-none"
+          className="btn-manga-primary w-full justify-center px-6 py-3 text-base"
         >
-          {isCreating ? '创建中...' : !file ? '请先选择 .txt 小说文件' : '创建项目并导入'}
+          {isCreating ? '正在创建企划...' : !file ? '请先选择 .txt 小说文件' : '创建企划并导入原稿'}
         </button>
       </GlassCard>
     </div>

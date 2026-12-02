@@ -328,7 +328,7 @@ export function DirectorStudioPage() {
           <button
             onClick={() => saveMutation.mutate()}
             disabled={!isDirty || !selectedSceneId || saveMutation.isPending}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-lg text-sm font-medium disabled:opacity-45 hover:shadow-md transition-all cursor-pointer"
+            className="btn-manga-primary px-4 py-1.5 text-xs"
           >
             <Save className="w-3.5 h-3.5" />
             {saveMutation.isPending ? '保存中...' : isDirty ? '保存*' : '已保存'}
@@ -364,8 +364,8 @@ export function DirectorStudioPage() {
                   }}
                   className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
                     isExpanded
-                      ? 'bg-indigo-50 text-primary font-semibold border border-indigo-200/80 shadow-xs'
-                      : 'text-muted-foreground hover:bg-indigo-50/60 hover:text-deep-purple'
+                      ? 'bg-[#EBF3FF] text-[#1D4ED8] font-semibold border border-[#93C5FD]'
+                      : 'text-[#5C647D] hover:bg-[#F1F3F8] hover:text-[#1E243B]'
                   }`}
                 >
                   {isExpanded ? (

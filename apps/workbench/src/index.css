@@ -3,37 +3,37 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  /* Luminous Indigo-Violet & Sakura Light-Novel Studio Palette (inspired by promo artworks) */
-  --color-background: #F6F7FD;
-  --color-foreground: #232145;
+  /* Light-Novel Manuscript Paper × Shinkai Sky Blue × Sakura Accent (Flat Editorial Anime) */
+  --color-background: #FAF9F5;
+  --color-foreground: #1E243B;
   --color-card: #FFFFFF;
-  --color-card-foreground: #232145;
+  --color-card-foreground: #1E243B;
   --color-popover: #FFFFFF;
-  --color-popover-foreground: #232145;
-  --color-primary: #5B5CE6;
+  --color-popover-foreground: #1E243B;
+  --color-primary: #2575FC;
   --color-primary-foreground: #FFFFFF;
-  --color-secondary: #EEF0FF;
-  --color-secondary-foreground: #3730A3;
-  --color-muted: #F1F2FA;
-  --color-muted-foreground: #666A8E;
-  --color-accent: #FCE7F3;
-  --color-accent-foreground: #9D174D;
+  --color-secondary: #EBF3FF;
+  --color-secondary-foreground: #1D4ED8;
+  --color-muted: #F1F3F8;
+  --color-muted-foreground: #5C647D;
+  --color-accent: #FFF0F5;
+  --color-accent-foreground: #BE185D;
   --color-destructive: #E11D48;
   --color-destructive-foreground: #FFFFFF;
-  --color-border: #E2E5F6;
-  --color-input: #FAFBFD;
-  --color-ring: #6366F1;
+  --color-border: #D9DFEC;
+  --color-input: #FFFFFF;
+  --color-ring: #2575FC;
   --color-sidebar: #FFFFFF;
-  --color-sidebar-foreground: #232145;
-  --color-sidebar-accent: #EEF0FF;
+  --color-sidebar-foreground: #1E243B;
+  --color-sidebar-accent: #EBF3FF;
 
-  /* Brand & Accent Tokens */
-  --color-sakura: #EC5FA0;
-  --color-sakura-light: #FCE7F3;
-  --color-sakura-dark: #7C5CFF;
-  --color-lavender: #818CF8;
-  --color-deep-purple: #252256;
-  --color-cream: #F8F9FE;
+  /* Editorial Anime Accent Tokens */
+  --color-sakura: #E84C88;
+  --color-sakura-light: #FFF0F5;
+  --color-sakura-dark: #1E243B;
+  --color-lavender: #60A5FA;
+  --color-deep-purple: #1E243B;
+  --color-cream: #FAF9F5;
   --color-star: #F59E0B;
 
   --radius: 0.875rem;
@@ -41,11 +41,8 @@
 
 body {
   background-color: var(--color-background);
-  background-image:
-    radial-gradient(62% 52% at 8% -4%, rgba(99, 102, 241, 0.08) 0%, transparent 65%),
-    radial-gradient(55% 48% at 95% 4%, rgba(236, 95, 160, 0.08) 0%, transparent 62%),
-    radial-gradient(50% 45% at 52% 105%, rgba(96, 165, 250, 0.07) 0%, transparent 60%);
-  background-attachment: fixed;
+  background-image: radial-gradient(circle, rgba(30, 36, 59, 0.065) 1px, transparent 1px);
+  background-size: 20px 20px;
   color: var(--color-foreground);
   font-family: "Noto Sans SC", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -53,7 +50,7 @@ body {
 
 .input {
   background-color: var(--color-input);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   border-radius: 0.75rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
@@ -62,93 +59,198 @@ body {
 }
 
 .input::placeholder {
-  color: rgba(102, 106, 142, 0.55);
+  color: rgba(92, 100, 125, 0.55);
 }
 
 .input:focus {
   outline: none;
   border-color: var(--color-ring);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+  box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.14);
 }
 
-/* Luminous airy shadows */
+/* Tactile Print-Comic / Storyboard Card & Button Utilities */
 .shadow-card {
-  box-shadow: 0 4px 20px rgba(79, 70, 229, 0.06), 0 1px 3px rgba(35, 33, 69, 0.04);
+  box-shadow: 3px 3px 0 #E5EAF4;
 }
 
 .shadow-card-hover {
-  box-shadow: 0 10px 28px rgba(91, 92, 230, 0.12), 0 2px 8px rgba(236, 95, 160, 0.06);
+  box-shadow: 4px 4px 0 #D8E2F3;
 }
 
-/* Signature promo gradient */
-.gradient-sakura {
-  background: linear-gradient(135deg, #5B5CE6 0%, #7C5CFF 52%, #EC5FA0 100%);
+.card-manga {
+  background-color: #FFFFFF;
+  border: 1.5px solid #D9DFEC;
+  border-radius: 1rem;
+  box-shadow: 3px 3px 0 #E5EAF4;
 }
 
-.text-brand-gradient {
-  background: linear-gradient(90deg, #4F46E5 0%, #7C5CFF 52%, #EC5FA0 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.card-manga-interactive {
+  background-color: #FFFFFF;
+  border: 1.5px solid #D9DFEC;
+  border-radius: 1rem;
+  box-shadow: 3px 3px 0 #E5EAF4;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* Soft periwinkle checkerboard for transparent PNG preview */
+.card-manga-interactive:hover {
+  transform: translate(-1px, -1px);
+  border-color: rgba(30, 36, 59, 0.48);
+  box-shadow: 4px 4px 0 #D8E2F3;
+}
+
+.card-manga-ink {
+  background-color: #FFFFFF;
+  border: 1.5px solid #1E243B;
+  border-radius: 1rem;
+  box-shadow: 4px 4px 0 #1E243B;
+}
+
+.btn-manga-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: #2575FC;
+  color: #FFFFFF;
+  border: 1.5px solid #1E243B;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  box-shadow: 3px 3px 0 #1E243B;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  cursor: pointer;
+}
+
+.btn-manga-primary:hover:not(:disabled) {
+  background-color: #1D64E0;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #1E243B;
+}
+
+.btn-manga-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #1E243B;
+}
+
+.btn-manga-primary:disabled {
+  background-color: #E2E8F0;
+  color: #64748B;
+  border-color: #CBD5E1;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-manga-ink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: #1E243B;
+  color: #FFFFFF;
+  border: 1.5px solid #1E243B;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  box-shadow: 3px 3px 0 #B6C2D9;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  cursor: pointer;
+}
+
+.btn-manga-ink:hover:not(:disabled) {
+  background-color: #2B3352;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #9FB0CF;
+}
+
+.btn-manga-ink:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #B6C2D9;
+}
+
+.btn-manga-ink:disabled {
+  background-color: #F1F3F8;
+  color: #94A3B8;
+  border-color: #D9DFEC;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-manga-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: #FFFFFF;
+  color: #1E243B;
+  border: 1.5px solid #1E243B;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  box-shadow: 2px 2px 0 #DCE3F0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  cursor: pointer;
+}
+
+.btn-manga-outline:hover:not(:disabled) {
+  background-color: #EBF3FF;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #BFD5FA;
+}
+
+.btn-manga-outline:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #DCE3F0;
+}
+
+.btn-manga-outline:disabled {
+  background-color: #F8FAFC;
+  color: #94A3B8;
+  border-color: #D9DFEC;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Anime clapperboard diagonal stripe */
+.clapper-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #1E243B 0px,
+    #1E243B 10px,
+    #FFFFFF 10px,
+    #FFFFFF 20px
+  );
+}
+
+.clapper-stripe-sky {
+  background: repeating-linear-gradient(
+    -45deg,
+    #2575FC 0px,
+    #2575FC 10px,
+    #EFF6FF 10px,
+    #EFF6FF 20px
+  );
+}
+
+/* Subtle halftone manga corner pattern */
+.halftone-dots {
+  background-image: radial-gradient(circle, rgba(37, 117, 252, 0.16) 1.25px, transparent 1.25px);
+  background-size: 8px 8px;
+}
+
+/* Neutral checkerboard for transparent PNG preview */
 .bg-checkerboard {
-  background-color: #F4F5FB;
+  background-color: #F4F6FA;
   background-image:
-    linear-gradient(45deg, #E5E8F6 25%, transparent 25%),
-    linear-gradient(-45deg, #E5E8F6 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #E5E8F6 75%),
-    linear-gradient(-45deg, transparent 75%, #E5E8F6 75%);
+    linear-gradient(45deg, #E6EAF2 25%, transparent 25%),
+    linear-gradient(-45deg, #E6EAF2 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #E6EAF2 75%),
+    linear-gradient(-45deg, transparent 75%, #E6EAF2 75%);
   background-size: 14px 14px;
   background-position: 0 0, 0 7px, 7px -7px, -7px 0;
 }
 
-/* Star sparkle animation */
-@keyframes sparkle {
-  0%, 100% { opacity: 0.3; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.2); }
-}
-
-.animate-sparkle {
-  animation: sparkle 2s ease-in-out infinite;
-}
-
-/* Floating petal animation */
+/* Subtle float animation */
 @keyframes float {
   0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-8px) rotate(5deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
 }
 
 .animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-/* Sakura falling animation */
-@keyframes sakura-fall {
-  0% { transform: translateY(-20px) translateX(0) rotate(0deg); }
-  50% { transform: translateY(50vh) translateX(30px) rotate(180deg); }
-  100% { transform: translateY(105vh) translateX(-20px) rotate(360deg); }
-}
-
-/* Glassmorphism utilities */
-.glass {
-  background: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-}
-
-.glass-subtle {
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-/* Subtle glow effect */
-.glow-sakura {
-  box-shadow: 0 0 20px rgba(232, 180, 184, 0.25), 0 0 40px rgba(212, 168, 156, 0.1);
+  animation: float 3.2s ease-in-out infinite;
 }
 
 /* Camera shake & flash animations */

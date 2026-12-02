@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  BookOpen,
   Lock,
   Unlock,
-  Sparkles,
+  Wand2,
   Users,
   MapPin,
   Save,
@@ -15,6 +14,7 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react'
+import { PageHeader } from '@/components/common/PageHeader'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
 import { assetService } from '@/services/assets'
@@ -218,73 +218,69 @@ export function WorldBiblePage() {
   const locations = draft ? Object.values(draft.locations) : []
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary via-sakura-dark to-sakura text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-indigo-50 text-primary border border-indigo-200/70 mb-1">
-              Pass 0 · World Bible v2.0
-            </span>
-            <h1 className="text-xl font-bold text-deep-purple">角色与世界观圣经</h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              全书唯一选角台账与标准地点母表——锁定后所有章节统一复用角色 ID、穿搭特征与标准地点
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => runMutation.mutate()}
-            disabled={runMutation.isPending}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 text-primary hover:bg-indigo-50 text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-xs"
-          >
-            {runMutation.isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            {runMutation.isPending ? '全书选角扫描中...' : '一键 Pass 0 全书选角'}
-          </button>
-          {draft && (
-            <>
-              <button
-                onClick={() => saveMutation.mutate({ ...draft, lockedByUser: !draft.lockedByUser })}
-                disabled={saveMutation.isPending}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border ${
-                  draft.lockedByUser
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : 'bg-white border-indigo-200 text-deep-purple hover:bg-indigo-50/50'
-                }`}
-              >
-                {draft.lockedByUser ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                {draft.lockedByUser ? '已锁定设定 (点击解锁)' : '保存并锁定设定'}
-              </button>
-              <button
-                onClick={() => saveMutation.mutate(draft)}
-                disabled={saveMutation.isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-sakura-dark text-white text-xs font-semibold hover:shadow-md shadow-sm shadow-indigo-500/20 cursor-pointer disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                保存修改
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+    <div className="space-y-6 max-w-6xl mx-auto">
+      <PageHeader
+        eyebrow="Pass 0 · 全书设定台账"
+        title="角色与世界观圣经"
+        subtitle="全书唯一选角台账与标准地点母表——锁定后所有章节统一复用角色 ID、穿搭特征与标准地点"
+        icon={<Users className="w-5 h-5" />}
+        actions={
+          <>
+            <button
+              onClick={() => runMutation.mutate()}
+              disabled={runMutation.isPending}
+              className="btn-manga-outline px-3.5 py-2 text-xs"
+            >
+              {runMutation.isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#2575FC]" /> : <Wand2 className="w-3.5 h-3.5 text-[#2575FC]" />}
+              {runMutation.isPending ? '全书选角扫描中...' : '一键 Pass 0 全书选角'}
+            </button>
+            {draft && (
+              <>
+                <button
+                  onClick={() => saveMutation.mutate({ ...draft, lockedByUser: !draft.lockedByUser })}
+                  disabled={saveMutation.isPending}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border-[1.5px] transition-colors ${
+                    draft.lockedByUser
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                      : 'bg-white border-[#D9DFEC] text-[#1E243B] hover:border-[#1E243B]'
+                  }`}
+                >
+                  {draft.lockedByUser ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                  {draft.lockedByUser ? '已锁定设定 (点击解锁)' : '保存并锁定设定'}
+                </button>
+                <button
+                  onClick={() => saveMutation.mutate(draft)}
+                  disabled={saveMutation.isPending}
+                  className="btn-manga-primary px-4 py-2 text-xs"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  保存修改
+                </button>
+              </>
+            )}
+          </>
+        }
+      />
 
       {!draft ? (
-        <div className="bg-white rounded-2xl border border-border p-10 text-center space-y-3 shadow-card">
-          <BookOpen className="w-10 h-10 text-primary mx-auto" />
-          <h3 className="text-base font-semibold text-deep-purple">尚未生成 WorldBible v2.0</h3>
-          <p className="text-xs text-muted-foreground max-w-lg mx-auto">
+        <div className="card-manga-ink p-10 text-center space-y-3">
+          <img
+            src="/mascots/chibi-cast.png"
+            alt="角色设定集看板娘"
+            className="w-24 h-24 object-contain mx-auto select-none"
+          />
+          <h3 className="text-base font-bold text-[#1E243B]">尚未生成角色与世界观台账</h3>
+          <p className="text-xs text-[#5C647D] max-w-lg mx-auto">
             点击右上角「一键 Pass 0 全书选角」，引擎将用 0-token 预统计 + 1~3 次云端归并自动建立唯一角色 ID、合并早晚期异名并收敛全书地点。
           </p>
         </div>
       ) : (
         <>
           {/* Style & Stats Strip */}
-          <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-4 shadow-card">
+          <div className="card-manga p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-4">
               <div>
-                <label className="block text-[11px] text-muted-foreground mb-1">作品题材</label>
+                <label className="block text-[11px] font-semibold text-[#5C647D] mb-1">作品题材</label>
                 <select
                   value={draft.genre}
                   onChange={(e) => setDraft({ ...draft, genre: e.target.value as WorldGenre })}
@@ -296,7 +292,7 @@ export function WorldBiblePage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-muted-foreground mb-1">全书 2D Galgame 画风锁</label>
+                <label className="block text-[11px] font-semibold text-[#5C647D] mb-1">全书 2D Galgame 画风锁</label>
                 <select
                   value={draft.artStyleKey}
                   onChange={(e) => setDraft({ ...draft, artStyleKey: e.target.value as WorldArtStyleKey })}
@@ -309,11 +305,11 @@ export function WorldBiblePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 bg-muted p-1 rounded-xl border border-border/60">
+            <div className="flex items-center gap-1 bg-[#F1F3F8] p-1 rounded-xl border border-[#D9DFEC]">
               <button
                 onClick={() => setTab('characters')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  tab === 'characters' ? 'bg-white text-deep-purple shadow-sm' : 'text-muted-foreground hover:text-deep-purple'
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  tab === 'characters' ? 'bg-[#1E243B] text-white' : 'text-[#5C647D] hover:text-[#1E243B]'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
@@ -321,8 +317,8 @@ export function WorldBiblePage() {
               </button>
               <button
                 onClick={() => setTab('locations')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                  tab === 'locations' ? 'bg-white text-deep-purple shadow-sm' : 'text-muted-foreground hover:text-deep-purple'
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  tab === 'locations' ? 'bg-[#1E243B] text-white' : 'text-[#5C647D] hover:text-[#1E243B]'
                 }`}
               >
                 <MapPin className="w-3.5 h-3.5" />
@@ -435,7 +431,7 @@ export function WorldBiblePage() {
                       {char.aliases.map((al) => (
                         <span
                           key={al}
-                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-50 text-primary border border-indigo-200/70 font-medium"
+                          className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-[#EBF3FF] text-[#1D4ED8] border border-[#93C5FD] font-semibold"
                         >
                           {al}
                           <button

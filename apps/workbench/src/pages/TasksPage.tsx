@@ -41,7 +41,7 @@ export function TasksPage() {
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <PageHeader
-        eyebrow="Pipeline Telemetry"
+        eyebrow="制片日志"
         title="任务与耗时日志"
         subtitle="追踪结构解析、全书选角与单章管线的执行状态及耗时明细"
         icon={<ListTodo className="w-5 h-5" />}
@@ -49,15 +49,15 @@ export function TasksPage() {
           <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200/80 bg-white/85 hover:bg-indigo-50/70 text-xs font-medium text-deep-purple cursor-pointer disabled:opacity-50 shadow-xs"
+            className="btn-manga-outline px-3.5 py-2 text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
             刷新日志
           </button>
         }
       />
-      {isLoading && <p className="text-muted-foreground text-sm">加载中...</p>}
-      <div className="border border-indigo-200/70 rounded-2xl overflow-x-auto bg-white/88 backdrop-blur-md shadow-card">
+      {isLoading && <p className="text-[#5C647D] text-sm">加载中...</p>}
+      <div className="card-manga overflow-x-auto">
         <table className="w-full text-sm table-fixed min-w-[680px]">
           <colgroup>
             <col className="w-32" />
@@ -66,7 +66,7 @@ export function TasksPage() {
             <col className="w-44" />
             <col className="w-20" />
           </colgroup>
-          <thead className="bg-indigo-50/70">
+          <thead className="bg-[#FAF9F5] border-b border-[#D9DFEC]">
             <tr>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">任务类型</th>
               <th className="text-left px-3 py-2.5 font-medium text-deep-purple">状态</th>

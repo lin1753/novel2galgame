@@ -368,8 +368,8 @@ export function PreviewPage() {
         ref={theaterContainerRef}
         className={`flex-1 flex flex-col min-w-0 overflow-hidden relative transition-colors duration-300 ${
           dialogueTheme === 'dark'
-            ? 'bg-[#191730]'
-            : 'bg-gradient-to-br from-[#ECEFFD] via-[#F4F1FE] to-[#FCF0F7]'
+            ? 'bg-[#171D30]'
+            : 'bg-[#F0F4FA]'
         }`}
       >
         <audio ref={audioRef} loop className="hidden" />
@@ -398,33 +398,33 @@ export function PreviewPage() {
                 if (hideUI) setHideUI(false)
                 else if (status === 'playing' || status === 'idle') handleNext()
               }}
-              className="shadow-xl shadow-indigo-950/10 border border-indigo-200/80"
+              className="border-[1.5px] border-[#1E243B] shadow-[4px_4px_0_#CBD5E1]"
             />
           </div>
 
           {/* Backlog Modal constrained strictly to stage viewport above controls bar */}
           {backlogOpen && (
-            <div className="absolute inset-0 z-40 bg-[#1E1B4B]/35 backdrop-blur-sm flex justify-center p-4">
-              <div className="bg-white/95 border border-indigo-200/80 rounded-2xl max-w-2xl w-full flex flex-col overflow-hidden text-deep-purple shadow-2xl">
-                <div className="px-4 py-3 border-b border-indigo-100 flex items-center justify-between bg-indigo-50/50">
-                  <span className="text-sm font-semibold">历史对白记录 ({backlog.length})</span>
+            <div className="absolute inset-0 z-40 bg-[#1E243B]/35 backdrop-blur-xs flex justify-center p-4">
+              <div className="bg-white border-[1.5px] border-[#1E243B] rounded-2xl max-w-2xl w-full flex flex-col overflow-hidden text-[#1E243B] shadow-[4px_4px_0_#1E243B]">
+                <div className="px-4 py-3 border-b border-[#D9DFEC] flex items-center justify-between bg-[#FAF9F5]">
+                  <span className="text-sm font-bold">历史对白记录 ({backlog.length})</span>
                   <button
                     onClick={() => setBacklogOpen(false)}
                     aria-label="关闭历史对白记录"
                     title="关闭"
-                    className="p-1 rounded-lg hover:bg-indigo-100/70 cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-[#EBF3FF] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
                   {backlog.length === 0 && (
-                    <p className="text-center text-muted-foreground py-8">尚未播放任何对白或旁白</p>
+                    <p className="text-center text-[#5C647D] py-8">尚未播放任何对白或旁白</p>
                   )}
                   {backlog.map((item, idx) => (
-                    <div key={idx} className="border-b border-indigo-100/70 pb-2.5">
+                    <div key={idx} className="border-b border-[#EDF0F7] pb-2.5">
                       {item.displayName && (
-                        <div className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-primary mb-1">
+                        <div className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FFF0F5] text-[#BE185D] border border-[#F9A8D4] mb-1">
                           {item.displayName}
                         </div>
                       )}
@@ -438,16 +438,16 @@ export function PreviewPage() {
         </div>
 
         {/* Theater Controls Bar */}
-        <div className="flex items-center justify-center gap-1.5 py-2.5 px-3 border-t border-indigo-200/70 bg-white/88 backdrop-blur-md text-deep-purple flex-nowrap overflow-x-auto shrink-0 shadow-sm">
-          <button onClick={handleBack} className="p-1.5 rounded-lg hover:bg-indigo-50 shrink-0 cursor-pointer" title="后退 (←)" aria-label="后退">
+        <div className="flex items-center justify-center gap-1.5 py-2.5 px-3 border-t-[1.5px] border-[#D9DFEC] bg-white text-[#1E243B] flex-nowrap overflow-x-auto shrink-0">
+          <button onClick={handleBack} className="p-1.5 rounded-lg hover:bg-[#EBF3FF] shrink-0 cursor-pointer" title="后退 (←)" aria-label="后退">
             <SkipBack className="w-4 h-4" />
           </button>
-          <button onClick={handleNext} className="p-1.5 rounded-lg hover:bg-indigo-50 shrink-0 cursor-pointer" title="下一步 (Space / →)" aria-label="下一步">
+          <button onClick={handleNext} className="p-1.5 rounded-lg hover:bg-[#EBF3FF] shrink-0 cursor-pointer" title="下一步 (Space / →)" aria-label="下一步">
             <SkipForward className="w-4 h-4" />
           </button>
           <button
             onClick={handleToggleAutoPlay}
-            className={`p-1.5 rounded-lg shrink-0 cursor-pointer ${isAutoPlay ? 'bg-primary text-white shadow-sm' : 'hover:bg-indigo-50'}`}
+            className={`p-1.5 rounded-lg shrink-0 cursor-pointer ${isAutoPlay ? 'bg-[#2575FC] text-white' : 'hover:bg-[#EBF3FF]'}`}
             title="自动播放"
             aria-label="自动播放"
           >
@@ -459,19 +459,19 @@ export function PreviewPage() {
               setIsSkipping((s) => !s)
             }}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-              isSkipping ? 'bg-amber-500 text-white font-semibold shadow-sm' : 'hover:bg-indigo-50'
+              isSkipping ? 'bg-amber-500 text-white font-semibold' : 'hover:bg-[#EBF3FF]'
             }`}
             title="快进跳过 (Skip)"
           >
             <FastForward className="w-3.5 h-3.5" />
             快进
           </button>
-          <span className="text-xs text-muted-foreground mx-1.5 font-mono whitespace-nowrap shrink-0">
+          <span className="text-xs text-[#5C647D] mx-1.5 font-mono whitespace-nowrap shrink-0">
             {stepIndex} / {totalSteps}
           </span>
           <button
             onClick={() => setBacklogOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs hover:bg-indigo-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs hover:bg-[#EBF3FF] whitespace-nowrap shrink-0 cursor-pointer"
             title="历史对白记录"
           >
             <History className="w-3.5 h-3.5" /> 对白历史
@@ -479,7 +479,7 @@ export function PreviewPage() {
           <button
             onClick={() => setHideUI((v) => !v)}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-              hideUI ? 'bg-primary text-white shadow-sm' : 'hover:bg-indigo-50'
+              hideUI ? 'bg-[#2575FC] text-white' : 'hover:bg-[#EBF3FF]'
             }`}
             title="隐藏对话框看立绘 (快捷键 H)"
           >
@@ -488,8 +488,8 @@ export function PreviewPage() {
           </button>
           <button
             onClick={() => setDialogueTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-              dialogueTheme === 'dark' ? 'bg-deep-purple text-white shadow-sm' : 'bg-indigo-50/90 text-primary hover:bg-indigo-100'
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer border ${
+              dialogueTheme === 'dark' ? 'bg-[#1E243B] text-white border-[#1E243B]' : 'bg-[#EBF3FF] text-[#1D4ED8] border-[#93C5FD] hover:bg-[#DBEAFE]'
             }`}
             title="切换对话框与舞台皮肤（柔雾白框 / 暮色暗框）"
           >
@@ -499,19 +499,19 @@ export function PreviewPage() {
           <button
             onClick={() => setIsMuted((m) => !m)}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer ${
-              isMuted ? 'bg-muted text-muted-foreground' : bgmTrack ? 'bg-indigo-50 text-primary border border-indigo-200/70' : 'hover:bg-indigo-50'
+              isMuted ? 'bg-[#F1F3F8] text-[#5C647D]' : bgmTrack ? 'bg-[#EBF3FF] text-[#1D4ED8] border border-[#93C5FD]' : 'hover:bg-[#EBF3FF]'
             }`}
             title={bgmTrack ? `当前 BGM: ${bgmTrack}（点击切换静音）` : '静音切换'}
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             {isMuted ? '已静音' : bgmTrack ? `BGM: ${bgmTrack}` : '静音'}
           </button>
-          <button onClick={toggleFullscreen} className="p-1.5 rounded-lg hover:bg-indigo-50 shrink-0 cursor-pointer" title="全屏切换" aria-label="全屏切换">
+          <button onClick={toggleFullscreen} className="p-1.5 rounded-lg hover:bg-[#EBF3FF] shrink-0 cursor-pointer" title="全屏切换" aria-label="全屏切换">
             <Maximize2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => setDebugMode(!debugMode)}
-            className={`p-1.5 rounded-lg ml-1 shrink-0 cursor-pointer ${debugMode ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'hover:bg-indigo-50'}`}
+            className={`p-1.5 rounded-lg ml-1 shrink-0 cursor-pointer ${debugMode ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'hover:bg-[#EBF3FF]'}`}
             title="导演调试面板"
             aria-label="导演调试面板"
           >

@@ -5,24 +5,13 @@ import { configService } from '@/services/config'
 import { useProject } from '@/hooks/useProjects'
 import { useAutoExport } from '@/hooks/useAutoExport'
 import { queryKeys } from '@/lib/queryKeys'
+import { StudioEmblem } from '@/components/common/AcgMotifs'
 
 const links = [
-  { to: '/', label: '项目列表', icon: FolderOpen },
-  { to: '/projects/new', label: '新建项目', icon: Plus },
+  { to: '/', label: '项目书架', icon: FolderOpen },
+  { to: '/projects/new', label: '导入新作', icon: Plus },
   { to: '/config', label: '模型配置', icon: Settings },
 ]
-
-function LogoIcon() {
-  return (
-    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#5B5CE6] via-[#7C5CFF] to-[#EC5FA0] flex items-center justify-center shadow-sm shadow-indigo-500/25 shrink-0">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-        <path d="M8 7h6" />
-        <path d="M8 11h4" />
-      </svg>
-    </div>
-  )
-}
 
 export function TopBar() {
   const { projectId } = useParams<{ projectId?: string }>()
@@ -38,38 +27,46 @@ export function TopBar() {
     cfgV2?.connections.find((c) => c.id === id)?.name ?? '未绑定'
 
   return (
-    <header className="h-14 border-b border-indigo-200/65 bg-white/82 backdrop-blur-md flex items-center px-3 md:px-5 gap-2 md:gap-4 shrink-0 overflow-hidden shadow-[0_1px_12px_rgba(79,70,229,0.04)]">
+    <header className="h-14 border-b-[1.5px] border-[#D9DFEC] bg-white flex items-center px-3 md:px-5 gap-2 md:gap-4 shrink-0 overflow-hidden">
       <div className="flex items-center gap-2.5 min-w-0">
-        <Link to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity min-w-0">
-          <LogoIcon />
-          <span className="font-bold text-sm md:text-base text-brand-gradient truncate">
-            All Novel Can Be Galgame
-          </span>
+        <Link to="/" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity min-w-0">
+          <StudioEmblem />
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-bold text-sm md:text-base text-[#1E243B] tracking-tight truncate">
+              All Novel Can Be Galgame
+            </span>
+            <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#FFF0F5] text-[#BE185D] border border-[#F472B6] shrink-0">
+              栞 制片室
+            </span>
+          </div>
         </Link>
 
         {projectId && project && (
-          <div className="hidden md:flex items-center gap-1.5 pl-3 ml-1 border-l border-indigo-200/70 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50/90 border border-indigo-200/70 text-xs font-semibold text-deep-purple truncate max-w-[180px]" title={project.title}>
-              <BookOpen className="w-3 h-3 text-primary shrink-0" />
+          <div className="hidden md:flex items-center gap-1.5 pl-3 ml-1 border-l-[1.5px] border-[#D9DFEC] min-w-0">
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EBF3FF] border border-[#93C5FD] text-xs font-semibold text-[#1E243B] truncate max-w-[190px]"
+              title={project.title}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#2575FC] shrink-0" />
               <span className="truncate">《{project.title}》</span>
             </span>
           </div>
         )}
       </div>
 
-      {/* Center Status Pills: Active Slots & Running Background Progress */}
+      {/* Active Slot Telemetry */}
       <div className={`${projectId ? 'hidden lg:flex' : 'hidden md:flex'} items-center gap-2 ml-2 min-w-0`}>
         {cfgV2 && (
           <Link
             to="/config"
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F6F7FD] border border-indigo-200/75 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-deep-purple transition-colors min-w-0"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FAF9F5] border border-[#D9DFEC] text-[11px] text-[#5C647D] hover:border-[#1E243B] hover:text-[#1E243B] transition-colors min-w-0"
             title="点击配置或预检模型槽位"
           >
-            <Cpu className="w-3 h-3 text-primary shrink-0" />
+            <Cpu className="w-3 h-3 text-[#2575FC] shrink-0" />
             <span className="truncate max-w-[130px]">主脑: {findConnName(cfgV2.roleSlots.textDirector.connectionId)}</span>
-            <span className="opacity-35">|</span>
+            <span className="opacity-35">/</span>
             <span className="truncate max-w-[130px]">解析: {findConnName(cfgV2.roleSlots.textFast.connectionId)}</span>
-            <span className="opacity-35">|</span>
+            <span className="opacity-35">/</span>
             <span className="truncate max-w-[130px]">生图: {findConnName(cfgV2.roleSlots.imageCloud.connectionId)}</span>
           </Link>
         )}
@@ -77,15 +74,15 @@ export function TopBar() {
         {projectId && running && (
           <Link
             to={`/projects/${projectId}/overview`}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-primary text-[11px] font-medium shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EBF3FF] border-[1.5px] border-[#2575FC] text-[#1D4ED8] text-[11px] font-semibold shrink-0"
           >
             <Loader2 className="w-3 h-3 animate-spin" />
-            <span>后台运行中 ({stats.completed}/{stats.total || '?'})</span>
+            <span>制片队列 ({stats.completed}/{stats.total || '?'})</span>
           </Link>
         )}
       </div>
 
-      <nav className="flex items-center gap-1 ml-auto shrink-0">
+      <nav className="flex items-center gap-1.5 ml-auto shrink-0">
         {links.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -94,10 +91,10 @@ export function TopBar() {
             title={label}
             aria-label={label}
             className={({ isActive }) =>
-              `flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-sm transition-all duration-200 ${
+              `flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
                 isActive
-                  ? 'bg-gradient-to-r from-primary/15 to-sakura/15 text-primary font-semibold border border-indigo-200/80 shadow-xs'
-                  : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/70'
+                  ? 'bg-[#EBF3FF] text-[#1D4ED8] font-semibold border-[1.5px] border-[#1E243B] shadow-[2px_2px_0_#1E243B]'
+                  : 'text-[#5C647D] border-[1.5px] border-transparent hover:text-[#1E243B] hover:bg-[#F1F3F8]'
               }`
             }
           >

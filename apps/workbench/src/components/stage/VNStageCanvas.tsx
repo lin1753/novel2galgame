@@ -180,7 +180,7 @@ export function VNStageCanvas({
   return (
     <div
       onClick={handleContainerClick}
-      className={`relative w-full aspect-video bg-gradient-to-b from-[#EAEFFB] via-[#F2EEFE] to-[#FBEAF4] overflow-hidden select-none rounded-2xl ${cameraClass} ${
+      className={`relative w-full aspect-video bg-[#EEF3FA] overflow-hidden select-none rounded-2xl ${cameraClass} ${
         onStageClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
@@ -190,7 +190,7 @@ export function VNStageCanvas({
         style={atmosphereFilter ? { filter: atmosphereFilter } : undefined}
       >
         {/* Background Layer */}
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#E8EDFC] via-[#F1EDFD] to-[#FAEBF3]">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#EEF3FA]">
           {bgId &&
             bgId !== 'default' &&
             !bgError &&
@@ -328,7 +328,7 @@ export function VNStageCanvas({
         />
       )}
 
-      {/* Dialogue / Narration Text Box — Luminous Frosted Glass (light default) or Twilight Indigo (dark) */}
+      {/* Dialogue / Narration Text Box — Luminous Frosted Light Box or Twilight Dark Box */}
       {!hideUI && textDisplay && (
         <div
           className={`absolute bottom-2.5 left-4 right-4 z-30 rounded-2xl border backdrop-blur-xl transition-all overflow-hidden ${
@@ -336,35 +336,45 @@ export function VNStageCanvas({
           } ${
             isLightBox
               ? textDisplay.mode === 'thought'
-                ? 'bg-[#FAF5FF]/90 border-purple-200/90 shadow-[0_12px_36px_rgba(124,92,255,0.16)]'
+                ? 'bg-[#F3F8FF]/92 border-[#93C5FD] shadow-[0_12px_32px_rgba(37,117,252,0.14)]'
                 : textDisplay.mode === 'action'
-                  ? 'bg-[#FFFBEB]/90 border-amber-200/90 shadow-[0_12px_36px_rgba(245,158,11,0.12)]'
+                  ? 'bg-[#FFFBEB]/92 border-amber-300 shadow-[0_12px_32px_rgba(245,158,11,0.12)]'
                   : textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
-                    ? 'bg-white/88 border-indigo-100/95 shadow-[0_12px_36px_rgba(79,70,229,0.14)]'
-                    : 'bg-white/92 border-indigo-200/90 shadow-[0_12px_36px_rgba(79,70,229,0.18)]'
+                    ? 'bg-white/92 border-[#D9DFEC] shadow-[0_12px_32px_rgba(30,36,59,0.12)]'
+                    : 'bg-white/94 border-[#93C5FD] shadow-[0_12px_32px_rgba(30,36,59,0.15)]'
               : textDisplay.mode === 'thought'
-                ? 'bg-[#221D42]/80 border-purple-300/35 shadow-2xl'
+                ? 'bg-[#1A243D]/84 border-[#60A5FA]/40 shadow-2xl'
                 : textDisplay.mode === 'action'
-                  ? 'bg-[#251E3A]/80 border-amber-200/35 shadow-2xl'
-                  : 'bg-[#1B1936]/78 border-indigo-200/30 shadow-2xl'
+                  ? 'bg-[#251E2E]/84 border-amber-300/35 shadow-2xl'
+                  : 'bg-[#171D30]/82 border-white/25 shadow-2xl'
           }`}
         >
-          {/* Top Accent Shimmer Bar */}
-          <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#5B5CE6] via-[#EC5FA0] to-[#60A5FA] opacity-85" />
+          {/* Crisp Anime Top Accent Line */}
+          <div
+            className={`absolute top-0 left-0 right-0 h-[3px] ${
+              textDisplay.mode === 'thought'
+                ? 'bg-[#2575FC]'
+                : textDisplay.mode === 'action'
+                  ? 'bg-amber-500'
+                  : textDisplay.mode === 'dialogue'
+                    ? 'bg-[#E84C88]'
+                    : 'bg-[#2575FC]/80'
+            }`}
+          />
 
           {(textDisplay.mode === 'dialogue' ||
             textDisplay.mode === 'thought' ||
             textDisplay.mode === 'action') &&
             textDisplay.displayName && (
               <div
-                className={`mb-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full font-semibold text-xs shadow-sm ${
+                className={`mb-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-lg font-semibold text-xs shadow-xs ${
                   isLightBox
                     ? textDisplay.mode === 'thought'
-                      ? 'bg-gradient-to-r from-[#7C5CFF] to-[#C084FC] text-white'
+                      ? 'bg-[#2575FC] text-white'
                       : textDisplay.mode === 'action'
                         ? 'bg-amber-500 text-white'
-                        : 'bg-gradient-to-r from-[#5B5CE6] to-[#EC5FA0] text-white'
-                    : 'bg-sakura/30 border border-sakura/45 text-pink-100'
+                        : 'bg-[#E84C88] text-white'
+                    : 'bg-[#E84C88]/30 border border-[#E84C88]/55 text-pink-100'
                 }`}
               >
                 <span>{textDisplay.displayName}</span>
@@ -383,14 +393,14 @@ export function VNStageCanvas({
                   ? textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
                     ? 'text-[#334155]'
                     : textDisplay.mode === 'thought'
-                      ? 'text-[#4C1D95] italic'
+                      ? 'text-[#1E3A8A] italic'
                       : textDisplay.mode === 'action'
                         ? 'text-[#78350F]'
-                        : 'text-[#1E1B4B] font-medium'
+                        : 'text-[#1E243B] font-medium'
                   : textDisplay.mode === 'narration' || textDisplay.mode === 'scene_description'
-                    ? 'text-indigo-100/90 italic'
+                    ? 'text-slate-100/90 italic'
                     : textDisplay.mode === 'thought'
-                      ? 'text-pink-200 italic'
+                      ? 'text-sky-200 italic'
                       : textDisplay.mode === 'action'
                         ? 'text-amber-100'
                         : 'text-white'
@@ -401,7 +411,7 @@ export function VNStageCanvas({
             {!compact && textComplete && (
               <span
                 className={`w-2 h-2 rotate-45 shrink-0 mb-1 animate-bounce ${
-                  isLightBox ? 'bg-gradient-to-br from-[#5B5CE6] to-[#EC5FA0]' : 'bg-pink-300'
+                  isLightBox ? 'bg-[#E84C88]' : 'bg-pink-300'
                 }`}
               />
             )}

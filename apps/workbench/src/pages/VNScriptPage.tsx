@@ -1,7 +1,7 @@
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { sceneService } from '@/services/scenes'
-import { ScrollText, Sparkles } from 'lucide-react'
+import { ScrollText } from 'lucide-react'
 import type { VNScript } from '@novel2gal/core'
 
 const typeColors: Record<string, string> = {
@@ -38,8 +38,8 @@ export function VNScriptPage() {
   return (
     <div className="p-4 max-w-4xl mx-auto">
       <div className="flex items-center gap-2 mb-4">
-        <Sparkles className="w-4 h-4 text-sakura" />
-        <h2 className="font-semibold text-deep-purple">{script.sceneId}</h2>
+        <ScrollText className="w-4 h-4 text-[#2575FC]" />
+        <h2 className="font-semibold text-[#1E243B]">{script.sceneId}</h2>
         <span className="text-xs text-muted-foreground">{script.steps?.length ?? 0} 步骤</span>
       </div>
 

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { chapterService } from '@/services/chapters'
 import { sceneService } from '@/services/scenes'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import { Layers, Sparkles, Play, FileText, Loader2, Eye } from 'lucide-react'
+import { Layers, Wand2, Play, FileText, Loader2, Eye } from 'lucide-react'
 import type { SceneState, VNScript, NarrativeParsingResult, AttributionResult, FidelityReport } from '@novel2gal/core'
 
 export function ScenesPage() {
@@ -84,8 +84,8 @@ export function ScenesPage() {
       {/* Left: Chapter + Scene List */}
       <aside className="w-60 border-r border-border overflow-auto shrink-0 p-4">
         <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="w-4 h-4 text-sakura" />
-          <h3 className="font-medium text-sm text-deep-purple">章节/场景</h3>
+          <Layers className="w-4 h-4 text-[#2575FC]" />
+          <h3 className="font-semibold text-sm text-[#1E243B]">章节/场景</h3>
         </div>
 
         {chapters?.filter((c: any) => c.sceneIds && c.sceneIds.length > 0).map((ch: any) => (
@@ -205,7 +205,7 @@ export function ScenesPage() {
               {runVisualPromptMutation.isPending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5" />
+                <Wand2 className="w-3.5 h-3.5" />
               )}
               {runVisualPromptMutation.isPending ? '生成中...' : '生成视觉提示'}
             </button>

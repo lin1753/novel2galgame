@@ -11,8 +11,9 @@ import {
   ExternalLink,
   Maximize2,
   Upload,
-  Sparkles,
+  Wand2,
 } from 'lucide-react'
+import { PageHeader } from '@/components/common/PageHeader'
 import { assetService } from '@/services/assets'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
@@ -105,32 +106,22 @@ export function AssetsPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary via-sakura-dark to-sakura text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
-            <Image className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-indigo-50 text-primary border border-indigo-200/70 mb-1">
-              Asset Pipeline
-            </span>
-            <h2 className="text-xl font-bold text-deep-purple">立绘与背景工坊</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              支持 2D 日式 Galgame 统一画风生图、同脸多表情批量生成与本地图片拖拽替换
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="美术工坊"
+        title="立绘与背景工坊"
+        subtitle="支持 2D 日式 Galgame 统一画风生图、同脸多表情批量生成与本地图片拖拽替换"
+        icon={<Image className="w-5 h-5" />}
+      />
 
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/85 border border-indigo-200/70 shadow-xs">
+      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border-[1.5px] border-[#1E243B] shadow-[2px_2px_0_#E5EAF4]">
         {(['bg', 'character'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
             className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               activeTab === tab
-                ? 'bg-gradient-to-r from-primary to-sakura-dark text-white shadow-sm'
-                : 'text-muted-foreground hover:text-deep-purple hover:bg-indigo-50/70'
+                ? 'bg-[#2575FC] text-white'
+                : 'text-[#5C647D] hover:text-[#1E243B] hover:bg-[#F1F3F8]'
             }`}
           >
             {tab === 'bg' ? `场景背景 (${bgCount})` : `角色立绘 (${charCount})`}
@@ -213,7 +204,7 @@ export function AssetsPage() {
                       }}
                       disabled={busyKey === `charset:${char.id}` || charSetMutation.isPending}
                       title="以 neutral 为基准，通过参考图锁脸 / 2×2 同脸设定图一次生成全套统一画风表情"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-sakura-dark text-white text-xs font-medium hover:shadow-sm disabled:opacity-50 cursor-pointer"
+                      className="btn-manga-primary px-3 py-1.5 text-xs"
                     >
                       {busyKey === `charset:${char.id}` ? (
                         <>
@@ -221,7 +212,7 @@ export function AssetsPage() {
                         </>
                       ) : (
                         <>
-                          <Sparkles className="w-3.5 h-3.5" /> 一键生成同脸全套表情
+                          <Wand2 className="w-3.5 h-3.5" /> 一键生成同脸全套表情
                         </>
                       )}
                     </button>
@@ -369,7 +360,7 @@ function AssetCard({
     >
       <div
         className={`relative ${size === 'sm' ? 'h-32' : 'h-36'} ${
-          checkerboard ? 'bg-checkerboard' : 'bg-gradient-to-b from-[#EAEFFB] to-[#F4ECFC]'
+          checkerboard ? 'bg-checkerboard' : 'bg-[#EEF3FA] halftone-dots'
         } flex items-center justify-center overflow-hidden group cursor-pointer`}
         onClick={() => {
           if (hasImage) onEnlarge?.()
@@ -384,14 +375,14 @@ function AssetCard({
               className={`w-full h-full ${checkerboard ? 'object-contain' : 'object-cover'}`}
               onError={() => setImgError(true)}
             />
-            <div className="absolute inset-0 bg-indigo-950/0 group-hover:bg-indigo-950/20 transition-colors flex items-center justify-center">
+            <div className="absolute inset-0 bg-[#1E243B]/0 group-hover:bg-[#1E243B]/20 transition-colors flex items-center justify-center">
               <Maximize2 className="w-5 h-5 text-white drop-shadow opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </>
         ) : (
           <div className="text-center p-2">
-            <Image className={`mx-auto ${size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'} text-indigo-400`} />
-            <span className="block text-[11px] text-[#4E4A7A] mt-1 truncate max-w-[120px] font-medium">{label}</span>
+            <Image className={`mx-auto ${size === 'sm' ? 'w-6 h-6' : 'w-8 h-8'} text-[#2575FC]`} />
+            <span className="block text-[11px] text-[#1E243B] mt-1 truncate max-w-[120px] font-semibold">{label}</span>
           </div>
         )}
 

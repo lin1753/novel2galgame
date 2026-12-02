@@ -366,7 +366,7 @@ export function ConfigPage() {
             <button
               onClick={() => saveSlotsMutation.mutate(slots)}
               disabled={saveSlotsMutation.isPending}
-              className="flex items-center gap-1.5 px-5 py-2 bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl text-sm font-medium hover:shadow-md disabled:opacity-50 cursor-pointer"
+              className="btn-manga-primary px-5 py-2 text-sm"
             >
               {saveSlotsMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -576,7 +576,7 @@ export function ConfigPage() {
               <button
                 onClick={() => saveConnMutation.mutate(editingConn)}
                 disabled={saveConnMutation.isPending}
-                className="px-5 py-2 text-sm bg-gradient-to-r from-primary to-sakura-dark text-white rounded-xl font-medium disabled:opacity-50 cursor-pointer"
+                className="btn-manga-primary px-5 py-2 text-sm"
               >
                 {saveConnMutation.isPending ? '保存中...' : '保存连接'}
               </button>
