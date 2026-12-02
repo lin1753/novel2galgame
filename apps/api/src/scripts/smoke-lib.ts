@@ -144,27 +144,11 @@ export function readProviderStats(p: unknown): ProviderRunStats {
   return { llmCalls: calls, retries429: 0, waited429Ms: 0, retriesTransport: 0, waitedTransportMs: 0 };
 }
 
-export function chromaBaseUrl(): string {
-  return (process.env.CHROMA_URL ?? "http://localhost:8021").replace(/\/+$/, "");
-}
-
-export async function isChromaReachable(timeoutMs = 5000): Promise<boolean> {
-  try {
-    const r = await fetch(
-      `${chromaBaseUrl()}/api/v2/tenants/default_tenant/databases/default_database/collections`,
-      { signal: AbortSignal.timeout(timeoutMs) },
-    );
-    return r.ok;
-  } catch {
-    return false;
-  }
-}
-
 export function chapterIdFor(projectId: string, index1Based: number): string {
   return `${projectId}_chapter_${String(index1Based).padStart(4, "0")}`;
 }
 
-// ── 预检（LLM 调用之前；除 Chroma 外任一失败即退出码 2） ─────────────────────
+// ── 预检（LLM 调用之前；任一失败即退出码 2） ─────────────────────────────────
 
 export interface PreflightOk {
   ok: true;
@@ -175,7 +159,6 @@ export interface PreflightOk {
   chapter: ChapterState;
   chapterId: string;
   chapterText: string;
-  chromaReachable: boolean;
   warnings: string[];
   dataDirResolved: string;
   dataDirSource: string;
@@ -266,14 +249,6 @@ export async function preflight(opts: SmokeOptions, deps: SmokeDeps): Promise<Pr
     };
   }
 
-  const chromaReachable = await isChromaReachable();
-  if (!chromaReachable) {
-    warnings.push(
-      `Chroma 不可达（${chromaBaseUrl()}）：Chroma 3 项断言（A9/A10/A11）将跳过；` +
-        `真实运行中跳过视为失败（除非 --allow-skip），请先确认 Chroma（docker 8021:8000 映射 / CHROMA_URL）`,
-    );
-  }
-
   try {
     const cfgDir = path.join(opts.dataDir, "config");
     fs.mkdirSync(cfgDir, { recursive: true });
@@ -283,7 +258,7 @@ export async function preflight(opts: SmokeOptions, deps: SmokeDeps): Promise<Pr
     return { ok: false, failures: [`checkpoints.db 不可写: ${(e as Error).message}`], warnings, dataDirResolved, dataDirSource };
   }
 
-  return { ok: true, db, project, projectId: project.projectId, chapter, chapterId: chapterIdFor(project.projectId, opts.chapterIndex1Based), chapterText, chromaReachable, warnings, dataDirResolved, dataDirSource };
+  return { ok: true, db, project, projectId: project.projectId, chapter, chapterId: chapterIdFor(project.projectId, opts.chapterIndex1Based), chapterText, warnings, dataDirResolved, dataDirSource };
 }
 
 /**
@@ -410,7 +385,7 @@ function sceneRepoStub() {
   };
 }
 
-async function runAssertions(opts: SmokeOptions, projectId: string, chapterId: string, chromaReachable: boolean): Promise<AssertionResult[]> {
+async function runAssertions(opts: SmokeOptions, projectId: string, chapterId: string): Promise<AssertionResult[]> {
   const out: AssertionResult[] = [];
   const projDir = path.join(opts.dataDir, "projects", projectId);
 
@@ -487,58 +462,6 @@ async function runAssertions(opts: SmokeOptions, projectId: string, chapterId: s
     out.push({ label: "A8 basePrompt 镜像一致", status: "failed", detail: "profiles 不可读" });
   }
 
-  // A9–A11：Chroma。dry-run 恒跳过（rag=null，无索引写入，断言无意义 —
-  // 与 manifest 跳过项同理）；真实模式按可达性跳过（不可达时跳过视为失败，
-  // 除非 --allow-skip）。
-  if (opts.dryRun || !chromaReachable) {
-    for (const label of ["A9 Chroma 角色集合存在", "A10 本章 chunks 已索引", "A11 无 Date.now() 风格 ID"]) {
-      out.push({
-        label,
-        status: "skipped",
-        detail: opts.dryRun ? "dry-run 跳过：未接 RAG，无索引写入" : `Chroma 不可达（${chromaBaseUrl()}）`,
-      });
-    }
-  } else {
-    try {
-      const base = chromaBaseUrl();
-      const cols = (await fetch(
-        `${base}/api/v2/tenants/default_tenant/databases/default_database/collections`,
-      ).then((r) => r.json())) as any[];
-      const charCol = cols.find((c) => /character/i.test(c.name));
-      out.push({
-        label: "A9 Chroma 角色集合存在",
-        status: charCol ? "passed" : "failed",
-        detail: charCol?.name ?? "未找到",
-      });
-      if (charCol) {
-        const q = await fetch(
-          `${base}/api/v2/tenants/default_tenant/databases/default_database/collections/${charCol.id}/get`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ where: { projectId }, limit: 500 }),
-          },
-        );
-        const data = (await q.json()) as { ids?: string[] };
-        const chIds = ((data.ids as string[]) ?? []).filter((id) => id.includes(chapterId));
-        out.push({
-          label: "A10 本章 chunks 已索引", status: chIds.length > 0 ? "passed" : "failed", detail: `${chIds.length} chunks`,
-        });
-        out.push({
-          label: "A11 无 Date.now() 风格 ID",
-          status: !chIds.some((id) => /\d{10,}/.test(id)) ? "passed" : "failed",
-          detail: chIds.some((id) => /\d{10,}/.test(id)) ? "发现长数字 ID" : "干净",
-        });
-      } else {
-        out.push({ label: "A10 本章 chunks 已索引", status: "failed", detail: "无角色集合" });
-        out.push({ label: "A11 无 Date.now() 风格 ID", status: "failed", detail: "无角色集合" });
-      }
-    } catch (e) {
-      for (const label of ["A9 Chroma 角色集合存在", "A10 本章 chunks 已索引", "A11 无 Date.now() 风格 ID"]) {
-        out.push({ label, status: "failed", detail: `Chroma 查询失败: ${(e as Error).message}` });
-      }
-    }
-  }
   return out;
 }
 
@@ -565,7 +488,7 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
     return { reports: [], output: lines.join("\n"), exitCode: 2, summary: { passed: 0, skipped: 0, failed: 0 }, gateFailures: pf.failures };
   }
   for (const w of pf.warnings) lines.push(`[smoke][warn] ${w}`);
-  const { db, project, projectId, chapter, chapterId, chapterText, chromaReachable, dataDirResolved, dataDirSource } = pf;
+  const { db, project, projectId, chapter, chapterId, chapterText, dataDirResolved, dataDirSource } = pf;
   lines.push(`[smoke] 数据目录: ${dataDirResolved}（来源：${dataDirSource}）`);
   if (opts.projectId !== projectId) {
     lines.push(`[smoke] 项目前缀 "${opts.projectId}" 唯一匹配 → ${projectId}`);
@@ -603,7 +526,7 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
       const state = (result?.state ?? {}) as any;
       const assertions = runError
         ? [{ label: "运行完成", status: "failed" as AssertionStatus, detail: runError }]
-        : await runAssertions(opts, projectId, chapterId, chromaReachable);
+        : await runAssertions(opts, projectId, chapterId);
       const passed = assertions.filter((a) => a.status === "passed").length;
       const skipped = assertions.filter((a) => a.status === "skipped").length;
       const failed = assertions.filter((a) => a.status === "failed").length;
@@ -657,7 +580,6 @@ export async function runSmoke(opts: SmokeOptions, deps: SmokeDeps): Promise<Smo
   const gateFailures: string[] = [];
   const DRY_RUN_SKIP_LABELS = [
     "A3 manifest 有角色表情条目", "A4 性别锚齐全", "A5 无直译残留", "A6 表情值 canonical 或透传",
-    "A9 Chroma 角色集合存在", "A10 本章 chunks 已索引", "A11 无 Date.now() 风格 ID",
   ];
   if (opts.dryRun) {
     // dry-run 跑三次：首轮全未命中；次轮仅 vp 因 characterKnowledge 未命中（KNOWN_LIMITATION）；

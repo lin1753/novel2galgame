@@ -16,7 +16,6 @@ export function createServer(
   db: ReturnType<typeof createDatabase>,
   provider: LLMProvider | null,
   setProvider?: (p: LLMProvider) => void,
-  rag?: any,
 ) {
   const app = express();
 
@@ -68,7 +67,7 @@ export function createServer(
   });
 
   // Project CRUD + pipeline routes
-  app.use("/projects", createProjectRoutes(db, getProvider, rag));
+  app.use("/projects", createProjectRoutes(db, getProvider));
 
   // Scene, chapter result routes
   app.use("/", createSceneRoutes(db, getProvider));
@@ -86,7 +85,7 @@ export function createServer(
   app.use("/", createExportRoutes());
 
   // Auto-export routes (one-click full pipeline)
-  app.use("/", createAutoExportRoutes(db, getProvider, rag));
+  app.use("/", createAutoExportRoutes(db, getProvider));
 
   // SSE progress routes
   app.use("/", createProgressRoutes());
@@ -97,7 +96,7 @@ export function createServer(
   // GET /health — includes live DB integrity (2026-10-07 app.db incident).
   // Cached 60s: quick_check on a large DB is not free, and /health is polled.
   // Corruption returns 503 with the detail so ops notice immediately instead
-  // of debugging later query failures. Only /health (not /health/rag) carries this.
+  // of debugging later query failures.
   let healthCache: { at: number; body: Record<string, unknown>; status: number } | null = null;
   app.get("/health", (_req, res) => {
     if (healthCache && Date.now() - healthCache.at < 60_000) {
@@ -117,15 +116,6 @@ export function createServer(
     const status = (db_status as { integrity: string }).integrity === "corrupt" ? 503 : 200;
     healthCache = { at: Date.now(), body, status };
     res.status(status).json(body);
-  });
-
-  // GET /health/rag — Legacy endpoint kept for diagnostics compatibility
-  app.get("/health/rag", async (_req, res) => {
-    res.json({
-      status: "replaced_by_world_bible",
-      chroma: { reachable: false, removed: true },
-      json: { characters: 0, scenes: 0 },
-    });
   });
 
   return app;

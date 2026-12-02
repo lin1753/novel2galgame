@@ -120,7 +120,7 @@ export interface StageCacheDb {
 }
 
 export const STAGE_VERSIONS: Record<CacheStageType, number> = {
-  narrative_parsing: 4,
+  narrative_parsing: 5,
   attribution: 4,
   scene_segmentation: 4,
   vn_mapping: 4,

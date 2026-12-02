@@ -2,9 +2,9 @@
 
 # All Novel Can Be Galgame
 
-**将中文恋爱向 txt 小说一键转化为可玩视觉小说 (Galgame) 的本地 AI 工作台**
+**将恋爱向 txt 小说一键转化为可玩视觉小说 (Galgame) 的本地 AI 工作台**
 
-RAG 驱动的长文本知识管理 —— ChromaDB 向量存储 · 多路召回 · Cross-Encoder 精排 · 层次化分块
+WorldBible v2.0 驱动的长文本一致性管理 · LangGraph 编排 · 2D 日式 Galgame 美术管线 · 双运行时导出
 
 [![GitHub stars](https://img.shields.io/github/stars/lin1753/novel2galgame?style=social)](https://github.com/lin1753/novel2galgame)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -144,47 +144,17 @@ flowchart LR
     N4 -->|"searchCharacters()"| C
 ```
 
-## 🔍 RAG 知识检索
+## 🧬 WorldBible v2.0 全书一致性记忆
 
-面向 90 章百万字长篇小说的跨章节知识管理:
+面向多章节长篇小说与日本轻小说的零污染角色/地点记忆架构（已全面替代 ChromaDB/RAG）：
 
-```mermaid
-flowchart LR
-    Q["查询: 「长发的女生」"] --> R1["ChromaDB HNSW<br/>稠密向量"]
-    Q --> R2["BM25<br/>稀疏关键词"]
-    Q --> R3["元数据精确匹配<br/>where chunkType=appearance"]
-    R1 --> RRF["RRF 融合排序<br/>(k=60)"]
-    R2 --> RRF
-    R3 --> RRF
-    RRF --> CE["Cross-Encoder 精排<br/>bge-reranker-large"]
-    CE --> LLM["LLM 终排<br/>仅 top-3"]
-    LLM --> OUT["注入 Agent Prompt"]
-```
+- **Pass 0 全书选角建档**：0-token 规则预扫描 + 云端 LLM 建档生成统一 `WorldBible v2.0`（`protagonist` / `main` / `supporting` / `cameo` 分级 + 标准英文视觉锚点 + 标准地点母表）
+- **KV Cache 友好前缀注入**：每章解析共享稳定的 `[WorldBible v2.0]` 前缀，角色外貌、称呼与地点跨章一致
+- **增量演进与人工归并**：新登场角色通过 `PendingProposal` 审核队列合入角色圣经
 
-### 检索技术栈
+## 🧩 VN Script IR v1.2
 
-| 组件 | 选型 |
-|------|------|
-| 向量存储 | ChromaDB HNSW 索引 |
-| 嵌入 | bge-small-zh-v1.5 (512-dim) CPU 推理 |
-| 多路召回 | 稠密向量 + 稀疏 BM25 + 元数据精确匹配 → RRF 融合 |
-| 精排 | Cross-Encoder → LLM 终排 |
-| 分块 | 层次化分块 (6 种子块类型 + 父文档召回) |
-| 过滤 | 元数据过滤 ($lte/$ne 时序约束防标签泄露) |
-
-### 评测结果
-
-| 指标 | 数值 | 说明 |
-|------|------|------|
-| Hit@1 | 70.0% | 30 条查询 |
-| Hit@5 | 90.0% | 含 3 条边界查询 |
-| MRR | 0.7678 | Mean Reciprocal Rank |
-| 场景切分 | 73%(+7%) | 管线 A/B 对比,RAG 注入带来提升 |
-| 消融实验 | keyword vs bigram | MRR 0.7678 vs 0.7733 |
-
-## 🧩 VN Script IR v1.0
-
-所有 Agent 的唯一输出契约,8 种 step 类型(冻结):
+所有 Agent 的唯一输出契约（10 种 step 类型：`bg` / `show` / `hide` / `narration` / `say` / `thought` / `pause` / `transition` / `action` / `scene_description`）：
 
 ```typescript
 type VNStep =
@@ -209,8 +179,7 @@ packages/
   pipeline/     LangGraph StateGraph 编排 + checkpoint 断点续跑
   core/         领域模型与 TypeScript 接口
   agents/       7 个 AI Agent 实现
-  ir/           VN Script IR v1.0 Zod Schema (权威定义)
-  rag/          RAG v2 知识检索 (ChromaDB + 多路召回 + 评测)
+  ir/           VN Script IR v1.2 Zod Schema (权威定义)
   providers/    LLM + 图像 + 视频 Provider 抽象层
   asset/        资产管线 (manifest → 生成 → 缓存 → 导出)
   storage/      SQLite 索引 + 文件系统存储

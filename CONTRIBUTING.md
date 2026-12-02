@@ -27,7 +27,6 @@ apps/workbench/    React 前端 (Vite + Tailwind)
 packages/
   agents/          7 个 AI Agent
   pipeline/        LangGraph 状态图编排
-  rag/             RAG v2 知识检索 (ChromaDB + BM25 + Vector Hybrid)
   core/            领域模型 & Zod Schema
   ir/              VN Script IR v1.0 Zod Schema
   asset/           资产管线 (manifest → 生成 → 缓存)

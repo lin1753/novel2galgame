@@ -28,6 +28,15 @@ const AD_PATTERNS: RegExp[] = [
   /【.*?小说.*?】/,
 ];
 
+// 日本轻小说发布源与制作署名行 (单行剥离，不触发跨行吞并以免误伤书名或章节标题)
+const LIGHT_NOVEL_META_PATTERNS: RegExp[] = [
+  /^[★☆◆◇■□●○※━═]{3,}/,
+  /轻小说文库|wenku8\.com|@?轻之国度|工口堂|天使动漫|真白萌/i,
+  /^(?:台版|日版|港版|电子版|文库版|轻国|轻之国度)?\s*(?:转自|转载自|来源|出处|图源|扫图|录入|修图|校对|润色|翻译|嵌字|制作|整理|初校|二校|精校)\s*(?:[:：@]|(?:\s+\S))/i,
+];
+
+const STRUCTURAL_LINE_GUARD_RE = /^[<《第序尾终后番\d]|^(?:Chapter|Prologue|Epilogue|Interlude)\b/i;
+
 // 中文引号规范化映射
 const QUOTE_NORMALIZATION: Array<[RegExp, string]> = [
   [/""/g, "“”"],       // "" -> ""
@@ -68,6 +77,12 @@ export function cleanText(rawText: string): CleanResult {
   let inAdBlock = false;
   for (const line of lines) {
     const trimmed = line.trim();
+    const isMetaCredit = LIGHT_NOVEL_META_PATTERNS.some((p) => p.test(trimmed));
+    if (isMetaCredit) {
+      inAdBlock = false;
+      warnings.push(`Removed metadata line: ${trimmed.slice(0, 40)}...`);
+      continue;
+    }
     const isAd =
       AD_LINE_KEYWORDS.some((kw) => trimmed.includes(kw)) ||
       AD_PATTERNS.some((p) => p.test(trimmed));
@@ -76,8 +91,8 @@ export function cleanText(rawText: string): CleanResult {
       warnings.push(`Removed ad line: ${trimmed.slice(0, 40)}...`);
       continue;
     }
-    // 连续广告行之后的短行也可能是广告尾部
-    if (inAdBlock && trimmed.length > 0 && trimmed.length < 20) {
+    // 连续广告行之后的短行也可能是广告尾部 (排除书名与章节标题)
+    if (inAdBlock && trimmed.length > 0 && trimmed.length < 20 && !STRUCTURAL_LINE_GUARD_RE.test(trimmed)) {
       continue;
     }
     inAdBlock = false;

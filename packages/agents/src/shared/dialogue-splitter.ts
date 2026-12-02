@@ -133,10 +133,63 @@ function isLikelySpeechTag(text: string): boolean {
   return t.length > 0 && t.length <= 40 && SPEECH_TAG_VERB_RE.test(t) && !NON_ACTION_PURE_NARRATION_RE.test(t);
 }
 
+const LEADING_HEADER_PATTERNS: RegExp[] = [
+  /^第[零一二三四五六七八九十百千万0-9]+[卷部只册辑季]\s+.{1,60}$/,
+  /^第[零一二三四五六七八九十百千万0-9]+[章节话回篇集](?:[\s：:·\-—].{0,35}|[\u4e00-\u9fff《「『“].{0,25})?$/,
+  /^(?:序章|序曲|序幕|楔子|终章|尾声|后记|原作者后记|番外|番外篇|Prologue|Epilogue|Chapter\s*\d+)(?:[\s：:·\-—].{0,45})?$/i,
+  /^\d{1,3}$/,
+];
+
+function isLeadingChapterHeader(line: string): boolean {
+  if (line.length > 70 || /[。，,；]$/.test(line)) return false;
+  return LEADING_HEADER_PATTERNS.some((p) => p.test(line));
+}
+
+function hasUnclosedQuote(line: string): { open: string; close: string } | null {
+  const pairs: Array<[string, string]> = [["「", "」"], ["“", "”"], ["『", "』"]];
+  for (const [open, close] of pairs) {
+    let opens = 0;
+    let closes = 0;
+    for (const ch of line) {
+      if (ch === open) opens++;
+      else if (ch === close) closes++;
+    }
+    if (opens > closes) return { open, close };
+  }
+  return null;
+}
+
 /**
- * Deterministic 0-token Chinese quote-stack splitter & speech-tag stripper.
- * Splits `"台词。"她低头小声说。` into clean `action` + pure `dialogue`, splits >65-char
- * narration along sentence stops, and pre-attributes unambiguous speakers from WorldBible.
+ * Merge multi-line Japanese light-novel dialogues where an opening quote wraps across 1–2 line breaks.
+ */
+function buildNormalizedParagraphs(chapterText: string): Array<{ line: string; rawStart: number; rawLength: number }> {
+  const rawLines = chapterText.split(/\r?\n/);
+  const items: Array<{ line: string; rawStart: number; rawLength: number }> = [];
+  let cursor = 0;
+
+  for (const rawLine of rawLines) {
+    const lineLen = rawLine.length;
+    const lineStart = cursor;
+    cursor += lineLen + 1;
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const prev = items[items.length - 1];
+    if (prev && prev.line.length < 400) {
+      const unclosed = hasUnclosedQuote(prev.line);
+      if (unclosed && !trimmed.startsWith(unclosed.open)) {
+        prev.line = `${prev.line}${trimmed}`;
+        prev.rawLength = lineStart + lineLen - prev.rawStart;
+        continue;
+      }
+    }
+    items.push({ line: trimmed, rawStart: lineStart, rawLength: lineLen });
+  }
+  return items;
+}
+
+/**
+ * Deterministic 0-token Chinese/Japanese-light-novel quote-stack splitter & speech-tag stripper.
  */
 export function splitChapterDeterministically(
   chapterId: string,
@@ -171,20 +224,15 @@ export function splitChapterDeterministically(
     });
   };
 
-  // Walk paragraphs tracking offsets
-  const lines = chapterText.split(/\r?\n/);
-  let cursor = 0;
+  // Walk normalized paragraphs tracking offsets (with multi-line quote stitching)
+  const paragraphs = buildNormalizedParagraphs(chapterText);
   let seenFirstNonEmpty = false;
 
-  for (const rawLine of lines) {
-    const lineLen = rawLine.length;
-    const lineStart = cursor;
-    cursor += lineLen + 1;
-    const line = rawLine.trim();
-    if (!line) continue;
+  for (const para of paragraphs) {
+    const { line, rawStart: lineStart, rawLength: lineLen } = para;
     if (!seenFirstNonEmpty) {
       seenFirstNonEmpty = true;
-      if (/^第[零一二三四五六七八九十百千万0-9]+[章节回卷部篇](?:[\s：:·\-—].{0,25})?$/.test(line)) {
+      if (isLeadingChapterHeader(line)) {
         continue;
       }
     }
@@ -265,8 +313,13 @@ export function splitChapterDeterministically(
       }
     }
 
-    // No quotes in paragraph -> pure narration / action with >65-char sentence splitting
+    // No quotes in paragraph -> Japanese light novel standalone full-width parenthetical monologue (`（...）`) or narration
     if (!normalizedSegments.some((s) => s.kind === "quote")) {
+      if (/^（[^（）]{2,200}）$/.test(line) && /[\u4e00-\u9fff]/.test(line)) {
+        const matched = matchUniqueCharacter(line, allNamesSorted);
+        pushUnit(line, "thought", lineStart, lineStart + lineLen, matched ? { speakerId: matched.characterId, name: matched.canonicalName } : undefined);
+        continue;
+      }
       for (const chunk of splitLongNarration(line, 65)) {
         const matched = matchUniqueCharacter(chunk, allNamesSorted);
         pushUnit(chunk, "narration", lineStart, lineStart + lineLen, matched ? { actorId: matched.characterId, name: matched.canonicalName } : undefined);

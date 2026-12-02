@@ -10,14 +10,13 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## Architecture
 
-TypeScript monorepo (pnpm workspaces + Turborepo) with 12 packages:
+TypeScript monorepo (pnpm workspaces + Turborepo) with 11 packages (excluding `apps/`):
 
 - `apps/workbench/` -- React 19 SPA workbench frontend (Vite 6 + Tailwind CSS 4 + TanStack Query)
 - `apps/api/` -- Node.js REST API / orchestration backend (Express + SQLite)
 - `packages/core/` -- Shared domain models, schemas, TypeScript interfaces (Zod)
 - `packages/agents/` -- 7 AI agent implementations (pipeline core, frozen)
 - `packages/pipeline/` -- LangGraph StateGraph orchestration with checkpoint resume
-- `packages/rag/` -- RAG v2 knowledge retrieval (ChromaDB + BM25 + vector hybrid + reranker)
 - `packages/ir/` -- VN Script IR v1.1 Zod schema (single source of truth)
 - `packages/providers/` -- Model API adapters (LLM + Image + Video, OpenAI-compatible)
 - `packages/storage/` -- SQLite indexes + filesystem for content
@@ -63,7 +62,7 @@ AI capability tiers:
 - Three-level state machines: Project / Chapter / Scene
 - Hybrid storage: SQLite for indexes/status queries, filesystem for content
 - Chapter IDs are project-scoped: `{projectId}_chapter_{index}`. Note the layering: the L0 structure agent emits bare `chapter_0001`, and the import route (`apps/api/src/routes/projects.ts`) prefixes the projectId when persisting.
-- RAG data must be project-scoped via `projectId` filter on every consumer (prevents cross-project pollution)
+- WorldBible v2.0 project memory (`world_bible.json` + SQLite/JSON) is project-scoped (prevents cross-project pollution)
 - Unified pipeline: single LangGraph engine (`packages/pipeline/src/graph/chapter-graph.ts` via `apps/api/src/orchestrator/run-chapter-graph.ts` and `PipelineTaskQueue`); legacy monolithic `chapter-pipeline.ts` and old `nodes/` were deleted in Stage 4. Intra-chapter `consistency_review` is an explicit pass-through (`consistencySkipped: true`); cross-chapter review runs via `POST /projects/:id/consistency/run`.
 
 ## Design Documents

@@ -121,10 +121,10 @@ describe("smoke dry-run（三轮收敛门）", () => {
     expect(r3.cacheMisses).toEqual([]);
     expect(r3.llmCalls).toBe(0);
 
-    // 汇总行：7 跳过（A3–A6 manifest + A9–A11 Chroma），0 失败。
+    // 汇总行：4 跳过（A3–A6 manifest），0 失败。
     expect(result.summary.failed).toBe(0);
-    expect(result.summary.skipped).toBe(7 * 3);
-    expect(result.output).toMatch(/M7 ACCEPTANCE: \d+ passed, 21 skipped, 0 failed/);
+    expect(result.summary.skipped).toBe(4 * 3);
+    expect(result.output).toMatch(/M7 ACCEPTANCE: \d+ passed, 12 skipped, 0 failed/);
     expect(chapterIdFor(PROJECT_ID, CHAPTER_INDEX)).toBe(chapterId);
   }, 120_000);
 

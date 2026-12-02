@@ -37,6 +37,18 @@ const STOP_NAMES = new Set([
   "看着", "望着", "听着", "想着", "觉得", "知道", "以为", "看见", "听到",
   "没有", "不是", "可以", "已经", "只是", "但是", "然而", "如果", "因为",
   "虽然", "不过", "之后", "然后", "一边", "一面", "同时", "最后", "其实",
+  // 日轻翻译高频虚词/过渡语，避免被说话动词正则误捕为角色名
+  "老实", "坦白", "换句话", "该怎么", "应该", "简单来", "严格来", "准确来",
+  "一般来", "相对来", "具体来", "反过来", "俗话", "话虽", "比如", "例如", "有人",
+  "顺便", "先不", "再怎么", "话虽如此", "总而言之", "实际上", "事实上",
+  "基本上", "理论上", "原本", "本来", "当然", "总之", "据说", "听说",
+  "难怪", "幸好", "恐怕", "大概", "或许", "也许", "果然", "竟然", "居然",
+  "难道", "到底", "毕竟", "稍微", "简直", "几乎", "仿佛", "似乎", "好像",
+  "可能", "肯定", "一定", "必须", "需要", "希望", "感觉", "发现", "明白",
+  "了解", "记住", "忘记", "决定", "准备", "开始", "结束", "刚才", "现在",
+  "以前", "以后", "今天", "明天", "昨天", "别人", "对方", "双方", "彼此",
+  "其中", "这里", "那里", "哪里", "这样", "那样", "这么", "那么", "于是",
+  "接着", "随即", "最终", "无论", "不管", "只要", "只有", "不仅", "甚至",
   "房间", "教室", "客厅", "门口", "窗外", "走廊", "办公室", "咖啡馆", "电话",
   "手机", "声音", "眼神", "背影", "表情", "目光", "女孩", "男孩", "女人", "男人",
   "店员", "服务员", "路人", "老师", "同学", "医生", "司机", "老板",
@@ -44,26 +56,33 @@ const STOP_NAMES = new Set([
 
 const ROLE_NOUNS_RE = /(女孩|男孩|女人|男人|女生|男生|少女|少年|服务员|店员|医生|护士|老师|老板|司机|秘书|助理|房东|阿姨|大叔|青年|老人)/g;
 
-const SPEECH_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s])([\u4e00-\u9fa5]{2,3})(?:(?:对着|向|朝|冲)[\u4e00-\u9fa5]{1,4})?(?:淡淡|轻轻|冷冷|低声|轻声|笑着|微笑|皱眉|抬头|低头|忍不住|沉默片刻|顿了顿|急忙|连忙|无奈|小声|冷笑|挑眉|转身|[轻冷气淡微沉忙])?(?:地)?(?:大笑道|苦笑道|冷笑道|微笑道|摇头道|点头道|回答道|插嘴道|笑道|说道|问道|答道|喊道|叫道|奇道|骂道|怒道|喝道|叹道|接道|嘀咕|喃喃|冷哼|接话|接过话|说|道|问|笑|叹|喊|叫)[道着了一：:，]/g;
+const SPEECH_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s])([\u4e00-\u9fa5]{2,5}?(?:·[\u4e00-\u9fa5]{1,4})?)(?:(?:对着|向|朝|冲)[\u4e00-\u9fa5]{1,5})?(?:淡淡|轻轻|冷冷|低声|轻声|小声|大声|笑着|微笑着|微笑|苦笑着|皱眉|抬头|低头|忍不住|沉默片刻|顿了顿|急忙|连忙|无奈|冷笑|挑眉|转身|双手叉腰|一边|一面|这样|如此|这么|那样|随即|接着|认真|平静|吐槽|反问|追问|附和|补充|打断|[轻冷气淡微沉忙])?(?:地)?(?:大笑道|苦笑道|冷笑道|微笑道|摇头道|点头道|回答道|插嘴道|这样说道|如此说道|笑道|说道|问道|答道|喊道|叫道|奇道|骂道|怒道|喝道|叹道|接道|嘀咕|喃喃|冷哼|接话|接过话|说|道|问|笑|叹|喊|叫)[道着了一：:，]/g;
+
+// 日轻常见敬称/校园称谓线索，帮助提取如 "铃木辉(同学)"、"贵明(君)"、"春日(社长)"
+const HONORIFIC_NAME_RE = /(?:^|[\n\r，。！？；：“”」』\s、])([\u4e00-\u9fa5]{2,4}?)(?:同学|学长|学姐|前辈|后辈|君|酱|桑|社长|班长|会长|部长)/g;
+
+const HONORIFIC_SUFFIX_RE = /(同学|学长|学姐|前辈|后辈|君|酱|桑)$/;
 
 /**
- * Reject pronoun + preposition/verb fragments (e.g. "我对他", "我笑", "胖子奇")
+ * Reject pronoun + preposition/verb/discourse fragments (e.g. "我对他", "我笑", "老实", "换句话")
  * that are artifacts of Chinese speech-verb regex matching.
  */
 export function isInvalidCharacterFragment(name: string): boolean {
   const trimmed = name.trim();
   if (trimmed.length < 2) return true;
-  if (/^[一二三四五六七八九十第这那每各某些]/.test(trimmed)) return true;
+  if (/^[一二三四五六七八九十第这那每各某些另]/.test(trimmed)) return true;
   if (/^[我你他她它咱俺对向朝冲跟和与又再也便就却还已仍正刚先才都只没不把被给让]/.test(trimmed)) return true;
   if (/[我你他她它]/.test(trimmed)) return true;
+  if (/[的了着是在把被将从到往与跟也都就还又才只没不很太更最这那吗呢吧啊嘛呀哦嗯]/.test(trimmed)) return true;
+  if (/(来|怎么|句话|时候|东西|事情|地方|问题|样子|感觉|关系|情况|意思|方法|办法|原因|结果|可能|应该|必须|可以|已经|正在|刚刚|一边|一面|突然|忽然|立刻|马上)$/.test(trimmed)) return true;
   if (/(回答|摇头|点头|说道|笑道|问道|骂道|奇道|开口|看了|听了|对着|朝他|向我|对我|对他|向他|和我|和他)$/.test(trimmed)) return true;
   if (trimmed.length === 3 && /[说问笑答喊叫骂叹奇道看望听想]$/.test(trimmed)) return true;
   return false;
 }
 
-const APPEARANCE_LINE_RE = /(?:长发|短发|黑发|金发|银发|卷发|马尾|刘海|瞳|眸|眼|眉|高鼻梁|肤|身高|身材|体型|西装|衬衫|白衬衫|长裙|短裙|连衣裙|校服|外套|风衣|大衣|毛衣|礼服|长袍|古装|汉服)/;
+const APPEARANCE_LINE_RE = /(?:长发|短发|黑发|金发|银发|红发|蓝发|茶发|栗发|棕发|紫发|白发|粉发|卷发|马尾|双马尾|单马尾|刘海|呆毛|发带|发卡|眼镜|瞳|眸|眼|眉|高鼻梁|肤|身高|身材|体型|西装|衬衫|白衬衫|长裙|短裙|百褶裙|连衣裙|校服|制服|水手服|运动服|领结|领带|丝袜|过膝袜|浴衣|和服|巫女服|外套|风衣|大衣|毛衣|礼服|长袍|古装|汉服)/;
 
-const LOCATION_NOUN_RE = /(教室|办公室|图书馆|实验室|操场|天台|走廊|校门|宿舍|食堂|客厅|卧室|厨房|阳台|书房|公寓|别墅|医院|病房|咖啡馆|餐厅|饭店|酒店|酒吧|商场|超市|地铁站|公交站|机场|火车站|公园|街道|巷口|广场|会议室|公司|前台|电梯|车里|停车场|庭院|大殿|书院|茶楼|客栈|岗亭|警局|店铺)/g;
+const LOCATION_NOUN_RE = /(教室|社团教室|部室|办公室|教职员室|职员室|保健室|图书馆|实验室|操场|天台|屋顶|走廊|校门|玄关|中庭|鞋柜|体育馆|游泳池|礼堂|学生会室|活动室|音乐室|美术室|宿舍|食堂|客厅|卧室|厨房|阳台|书房|和室|榻榻米|公寓|别墅|医院|病房|咖啡馆|餐厅|家庭餐厅|饭店|酒店|旅馆|温泉|酒吧|商场|超市|便利店|书店|商店街|电车站|地铁站|公交站|机场|火车站|车站|月台|站台|平交道|铁道|电车|公园|河堤|海边|沙滩|神社|鸟居|街道|巷口|广场|会议室|公司|前台|电梯|车里|停车场|庭院|大殿|书院|茶楼|客栈|岗亭|警局|店铺)/g;
 
 /**
  * Pass 0 deterministic book prescanner (0 LLM tokens).
@@ -123,9 +142,22 @@ export function prescanNovelForCasting(
     SPEECH_NAME_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = SPEECH_NAME_RE.exec(text)) !== null) {
-      const candidate = m[1]!;
+      let candidate = m[1]!;
+      const stripped = candidate.replace(HONORIFIC_SUFFIX_RE, "");
+      if (stripped.length >= 2 && stripped !== candidate && !STOP_NAMES.has(stripped)) {
+        candidate = stripped;
+      }
       if (STOP_NAMES.has(candidate) || isInvalidCharacterFragment(candidate)) continue;
       touchChar(candidate, chIdx, true);
+      chapterChars.add(candidate);
+    }
+
+    // 1b. Japanese light-novel honorific extraction (e.g. "铃木辉同学", "贵明君", "春日社长")
+    HONORIFIC_NAME_RE.lastIndex = 0;
+    while ((m = HONORIFIC_NAME_RE.exec(text)) !== null) {
+      const candidate = m[1]!;
+      if (STOP_NAMES.has(candidate) || isInvalidCharacterFragment(candidate)) continue;
+      touchChar(candidate, chIdx, false);
       chapterChars.add(candidate);
     }
 

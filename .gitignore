@@ -33,9 +33,7 @@ data/config/model-profiles.json
 # Local test artifacts (eval DBs, e2e output, RenPy export trials)
 test/
 samplegame/
-data/rag/
 data/test_image_experiments/
-docker/
 # Root-level model download scripts only — apps/api/src/scripts is tracked source
 /scripts/
 
@@ -43,5 +41,4 @@ docker/
 # `git checkout` rolled back the live DB while -wal/-shm lingered → cross-lineage corruption)
 data_archive/
 data/temp/
-data/chroma/
 *.sqlite

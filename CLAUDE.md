@@ -83,7 +83,6 @@ TypeScript monorepo (pnpm workspaces + Turborepo):
 - `packages/core/` -- Shared domain models, schemas, TypeScript interfaces
 - `packages/agents/` -- 7 AI agent implementations (pipeline core, frozen)
 - `packages/pipeline/` -- LangGraph StateGraph orchestration with checkpoint resume
-- `packages/rag/` -- RAG v2 knowledge retrieval (ChromaDB + BM25 + vector hybrid + reranker)
 - `packages/ir/` -- VN Script IR v1.1 Zod schema (single source of truth; real-data corpus tests committed)
 - `packages/runtime/` -- Web-based VN playback engine (preview runtime)
 - `packages/export/` -- Game export builders (Ren'Py, HTML, etc.)
@@ -107,7 +106,7 @@ AI capability tiers:
 ## Runtime Config
 
 - Chapter processing needs an LLM key: active profile's `apiKey`, else `OPENAI_API_KEY` (default profile `agnes-cloud` → `https://apihub.agnes-ai.com/v1`). Without a key the API starts but chapter processing is disabled (`apps/api/src/index.ts`). Local fallback profile `qwen3-8b-local` → Ollama at `localhost:11434`.
-- RAG always initializes locally (bge-small-zh embeddings, CPU-only, BM25 hybrid) — no API key needed.
+- Project character/location memory uses Pass 0 WorldBible v2.0 + JSON/SQLite storage (ChromaDB/RAG removed).
 - `PORT` (default 3002) and `DATA_DIR` (defaults to `data/`). `dns.setDefaultResultOrder("ipv4first")` in `apps/api/src/index.ts` is load-bearing (proxy/VPN IPv6 TLS issues) — don't remove.
 
 ## LangGraph Graph Rules (0.2.74 — verified by packages/pipeline/src/graph/__test__/known-defects.test.ts)
@@ -154,7 +153,7 @@ Parse-failure 证据文件（两处产生者，均在 `data/projects/{pid}/logs/
 - Three-level state machines: Project / Chapter / Scene
 - Hybrid storage: SQLite indexes + filesystem content
 - Chapter IDs are project-scoped: `{projectId}_chapter_{index}` (avoids global UNIQUE conflicts). Note the layering: the L0 structure agent emits bare `chapter_0001`, and the chapter import route (`apps/api/src/routes/projects.ts`) prefixes the projectId when persisting. `formatChapterId()` in `packages/core/src/constants/ids.ts` is currently unused — don't assume it's the source of IDs.
-- RAG data must be project-scoped via `projectId` filter on every consumer (prevents cross-project pollution)
+- WorldBible v2.0 project memory (`world_bible.json` + SQLite/JSON) is project-scoped (prevents cross-project pollution)
 - Unified pipeline: single LangGraph engine (`packages/pipeline/src/graph/chapter-graph.ts` via `apps/api/src/orchestrator/run-chapter-graph.ts` and `PipelineTaskQueue`); legacy monolithic `chapter-pipeline.ts` and old `nodes/` were deleted in Stage 4. Intra-chapter `consistency_review` is an explicit pass-through (`consistencySkipped: true`); cross-chapter review runs via `POST /projects/:id/consistency/run`.
 
 ## Design Documents

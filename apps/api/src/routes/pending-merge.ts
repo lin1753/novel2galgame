@@ -50,7 +50,7 @@ export interface ApplyPendingMergeResult {
   rewrittenChapters: string[];
   /** Units whose attribution slots changed. */
   rewrittenUnits: number;
-  /** Candidate RAG rows deleted (JSON-side count; Chroma best-effort). */
+  /** Candidate rows deleted from local store. */
   deletedChunks: number;
   /** Chapters re-ingested after rewrite. */
   reingestedChapters: string[];
@@ -227,9 +227,8 @@ export async function applyPendingMerge(input: ApplyPendingMergeInput): Promise<
     if (typeof ks?.deleteCharacterChunks === "function") {
       deletedChunks = await ks.deleteCharacterChunks(candidateId, projectId);
     } else if (typeof ks?.characters?.delete === "function") {
-      // TODO: legacy KnowledgeStore without deleteCharacterChunks — JSON-side
-      // only; Chroma keeps stale candidate rows until backfill. All current
-      // callers pass a full KnowledgeStore, so this branch is dormant.
+      // TODO: legacy store without deleteCharacterChunks — JSON-side
+      // only. All current callers pass a full store, so this branch is dormant.
       deletedChunks = ks.characters.delete({
         characterId: { $eq: candidateId },
         projectId: { $eq: projectId },

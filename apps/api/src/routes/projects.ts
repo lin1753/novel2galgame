@@ -61,7 +61,6 @@ const runningPipelines = new Map<string, AbortController>();
 export function createProjectRoutes(
   db: Awaited<ReturnType<typeof createDatabase>>,
   getProvider: () => LLMProvider | null,
-  rag?: any,
 ) {
   const router = Router();
   const projectRepo = new ProjectRepository(db);
@@ -179,15 +178,6 @@ export function createProjectRoutes(
 
     projectRepo.delete(projectId);
 
-    // Clean RAG records (JSON + ChromaDB) for this deleted project
-    try {
-      if (rag?.knowledgeStore) {
-        await rag.knowledgeStore.deleteProjectData(projectId);
-      }
-    } catch (e) {
-      console.warn("[Project] RAG clean on delete warning:", e);
-    }
-
     // Clean project files from filesystem asynchronously with retries for Windows locks
     try {
       const projDir = path.join(config.dataDir, "projects", projectId);
@@ -220,20 +210,21 @@ export function createProjectRoutes(
 
     // Write raw buffer from multer memoryStorage — preserves all bytes
     const rawBuf = req.file.buffer;
-    // Auto-detect encoding: if valid UTF-8 with CJK, save as-is; otherwise try GB18030
-    const asUtf8 = rawBuf.toString("utf-8");
-    const cjkCount = (asUtf8.match(/[一-鿿]/g) ?? []).length;
-    if (cjkCount > asUtf8.length * 0.05) {
-      fs.writeFileSync(destPath, rawBuf);  // Already UTF-8, save raw
+    // Auto-detect encoding: require zero U+FFFD replacement chars and >=5% CJK for UTF-8; otherwise decode GB18030
+    const asUtf8 = rawBuf.toString("utf-8").replace(/^\uFEFF/, "");
+    const utf8HasReplacement = asUtf8.includes("\uFFFD");
+    const cjkCount = (asUtf8.match(/[\u4e00-\u9fff]/g) ?? []).length;
+    if (!utf8HasReplacement && cjkCount > asUtf8.length * 0.05) {
+      fs.writeFileSync(destPath, asUtf8, "utf-8"); // Already UTF-8 (BOM stripped)
     } else {
-      // Try GB18030 → UTF-8 conversion
-      const decoded = new TextDecoder("gb18030").decode(rawBuf);
-      const gbCjk = (decoded.match(/[一-鿿]/g) ?? []).length;
+      // Decode GB18030 / GBK / Big5 fallback → UTF-8 conversion
+      const decoded = new TextDecoder("gb18030").decode(rawBuf).replace(/^\uFEFF/, "");
+      const gbCjk = (decoded.match(/[\u4e00-\u9fff]/g) ?? []).length;
       if (gbCjk > decoded.length * 0.05) {
         fs.writeFileSync(destPath, decoded, "utf-8");
         console.log(`[Import] GB18030→UTF-8: ${gbCjk} CJK chars`);
       } else {
-        fs.writeFileSync(destPath, rawBuf);  // Save as-is as fallback
+        fs.writeFileSync(destPath, rawBuf); // Save as-is as fallback
       }
     }
 
@@ -518,7 +509,6 @@ export function createProjectRoutes(
       sceneRepo,
       chapterRepo,
       db,
-      rag,
     });
     queue.onProgress = (event) => {
       broadcastProgress({
@@ -812,59 +802,6 @@ export function createProjectRoutes(
     }
   });
 
-  // GET /projects/:id/rag/characters - Compatibility view backed by WorldBible v2.0 + character_profiles.json
-  router.get("/:id/rag/characters", (req: Request, res: Response) => {
-    const projectId = param(req, "id");
-    const bible = readWorldBible(config.dataDir, projectId);
-    const profiles = readCharacterProfiles(config.dataDir, projectId) || {};
-
-    const charList = bible
-      ? Object.values(bible.characters).map((c) => {
-          const prof = profiles[c.characterId];
-          const basePrompt = prof?.baseline?.basePrompt || prof?.basePrompt;
-          const specList = c.visualSpec
-            ? [c.visualSpec.hair, c.visualSpec.eyes, c.visualSpec.faceAndBuild, c.visualSpec.defaultOutfit].filter(Boolean)
-            : [];
-          return {
-            canonicalName: c.canonicalName,
-            characterId: c.characterId,
-            basePrompt,
-            appearances: specList,
-            personalities: [c.personaSummary, `${c.gender} / ${c.roleTier}`].filter(Boolean),
-            relationships: [],
-            chapters: [],
-            chunkCount: specList.length,
-            timeline: [],
-            chunks: [],
-          };
-        })
-      : Object.entries<any>(profiles).map(([cid, prof]) => {
-          const basePrompt = prof?.baseline?.basePrompt || prof?.basePrompt;
-          return {
-            canonicalName: prof?.canonicalName || cid,
-            characterId: prof?.characterId || cid,
-            basePrompt,
-            appearances: basePrompt ? [basePrompt] : [],
-            personalities: [],
-            relationships: [],
-            chapters: [],
-            chunkCount: basePrompt ? 1 : 0,
-            timeline: [],
-            chunks: [],
-          };
-        });
-
-    res.json({
-      projectId,
-      totalCharacters: charList.length,
-      totalChunks: charList.length,
-      engine: bible ? "WorldBible v2.0 (Pass 0 Casting)" : "Legacy Character Profiles",
-      characters: charList,
-    });
-  });
-
-  // ── 2c pending merge proposals API (frontend UI is a later stage) ──
-
   // GET /projects/:id/pending — list pending proposals (filter: ?chapterId=)
   router.get("/:id/pending", (req: Request, res: Response) => {
     const projectId = param(req, "id");
@@ -947,7 +884,6 @@ export function createProjectRoutes(
         candidateName: candidate.canonicalName,
         aliasSet: mergedAliases,
         chapterTitleOf: (cid) => chapterRepo.getById(cid)?.title ?? cid,
-        rag,
       });
 
       store.resolve(candidateId, targetId, "merge");

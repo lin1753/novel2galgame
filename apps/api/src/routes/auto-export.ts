@@ -49,7 +49,6 @@ function param(req: Request, key: string): string {
 export function createAutoExportRoutes(
   db: ReturnType<typeof createDatabase>,
   getProvider: () => LLMProvider | null,
-  rag?: any
 ) {
   const router = Router();
   const projectRepo = new ProjectRepository(db);
@@ -101,7 +100,7 @@ export function createAutoExportRoutes(
     res.json({ status: "started", projectId, taskId, maxChapters, onChapterFailure });
 
     // Start background processing
-    processAutoExport(projectId, project, provider, model, maxChapters, generateAssetsFlag, onChapterFailure, emit, taskId, sceneRepo, projectRepo, chapterRepo, db, rag)
+    processAutoExport(projectId, project, provider, model, maxChapters, generateAssetsFlag, onChapterFailure, emit, taskId, sceneRepo, projectRepo, chapterRepo, db)
       .catch((err) => {
         emit("complete", "failed", err instanceof Error ? err.message : String(err));
       });
@@ -180,7 +179,6 @@ async function processAutoExport(
   projectRepo: ProjectRepository,
   chapterRepo: ChapterRepository,
   db?: any,
-  rag?: any,
 ) {
   try {
     // Step 1: Structure (if not already done)
@@ -235,7 +233,6 @@ async function processAutoExport(
       sceneRepo,
       chapterRepo,
       db,
-      rag,
       onChapterFailure,
     });
     activeTasks.set(taskId, queue);
