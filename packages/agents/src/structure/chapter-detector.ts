@@ -38,6 +38,8 @@ const CHAPTER_PATTERNS: Array<{ pattern: RegExp; confidence: number }> = [
   { pattern: /^[一二三四五六七八九十]+[、.．]\s*.{1,30}$/m, confidence: 0.8 },
   // 两位及以上纯数字后直接接中文标题 (如 "01质量最好", "02酒吧再遇")
   { pattern: /^\d{2,3}\s*[\u4e00-\u9fa5].{1,25}$/m, confidence: 0.75 },
+  // 单/双数字 + 全角空格 + 中文标题 (如 "1　来自勇者大人的求婚", "2　　侍女A的疑惑")
+  { pattern: /^\d{1,2}\u3000+[\u4e00-\u9fa5《「『“].{1,35}$/m, confidence: 0.85 },
   // 数字 + 特殊符号/emoji + 标题 (如 "1 ☪ 穿越", "2 ◇ 相遇")
   { pattern: /^\d{1,3}\s+[^\w\s\d\u4e00-\u9fa5]+\s*.{1,30}$/m, confidence: 0.75 },
   // 数字编号: 1. 2. 3.
@@ -53,9 +55,16 @@ const SPECIAL_PATTERNS = {
   authorNote: /(?:^|\s|[（(])(作者的话|作者说|前言|序言|序章|序曲|序幕|楔子|引子|[Pp]rologue)(?:$|\s|[）)：:·\-—])/m,
 };
 
-function isLikelyProseLine(line: string): boolean {
+function isLikelyProseLine(line: string, confidence: number): boolean {
   if (line.length > 75) return true;
-  if (/[。，,：:；]$/.test(line)) return true;
+  if (/[，,：:；]$/.test(line)) return true;
+  if (line.endsWith("。")) {
+    // 仅放行高置信度（>=0.9）且非正文句型的卷章标题（如日轻句号结尾标题）
+    if (confidence < 0.9) return true;
+    if (/^第[零一二三四五六七八九十百千万\d]+[章节话回篇集卷部](?:的|里|中|是|讲|写|有|在)/.test(line)) {
+      return true;
+    }
+  }
   if (/^第[零一二三四五六七八九十百千万\d]+(?:节课|节下课|节结束|节体育|节数学|节英语|节国语|回合|次|天|日|年|月|周|个|名|位|排|行|列|步|遍|声|眼|口|下|手|脚|枪|刀|剑|拳|击)/.test(line)) {
     return true;
   }
@@ -73,6 +82,68 @@ export interface DetectResult {
   warnings: string[];
 }
 
+const MAX_CHAPTER_CHARS = 35_000;
+const TARGET_SPLIT_CHARS = 20_000;
+
+function splitOversizedChapters(
+  chapters: ChapterMeta[],
+  fullText: string,
+  warnings: string[],
+): ChapterMeta[] {
+  const expanded: ChapterMeta[] = [];
+  let splitAny = false;
+
+  for (const ch of chapters) {
+    const span = ch.endOffset - ch.startOffset;
+    if (ch.charCount <= MAX_CHAPTER_CHARS && span <= MAX_CHAPTER_CHARS) {
+      expanded.push(ch);
+      continue;
+    }
+    splitAny = true;
+    const ranges: Array<{ start: number; end: number }> = [];
+    let cursor = ch.startOffset;
+    const endLimit = ch.endOffset;
+
+    while (endLimit - cursor > MAX_CHAPTER_CHARS) {
+      const idealEnd = cursor + TARGET_SPLIT_CHARS;
+      let splitAt = fullText.indexOf("\n", idealEnd);
+      if (splitAt === -1 || splitAt >= endLimit - 500 || splitAt - cursor > MAX_CHAPTER_CHARS) {
+        splitAt = fullText.lastIndexOf("\n", Math.min(endLimit - 1, cursor + MAX_CHAPTER_CHARS));
+      }
+      if (splitAt <= cursor) {
+        splitAt = cursor + TARGET_SPLIT_CHARS;
+      } else {
+        splitAt += 1;
+      }
+      ranges.push({ start: cursor, end: splitAt });
+      cursor = splitAt;
+    }
+    if (cursor < endLimit) {
+      ranges.push({ start: cursor, end: endLimit });
+    }
+
+    const totalParts = ranges.length;
+    for (let p = 0; p < totalParts; p++) {
+      const r = ranges[p]!;
+      expanded.push({
+        ...ch,
+        title: totalParts > 1 ? `${ch.title}（${p + 1}/${totalParts}）` : ch.title,
+        startOffset: r.start,
+        endOffset: r.end,
+        charCount: r.end - r.start,
+      });
+    }
+  }
+
+  if (!splitAny) return chapters;
+  warnings.push(`Split oversized chapter(s) exceeding ${MAX_CHAPTER_CHARS} chars at paragraph boundaries`);
+  return expanded.map((c, idx) => ({
+    ...c,
+    chapterId: `chapter_${String(idx + 1).padStart(4, "0")}`,
+    index: idx,
+  }));
+}
+
 export function detectChapters(text: string): DetectResult {
   const warnings: string[] = [];
   // Normalize line endings: \r\n (Windows) or \r (old Mac) → \n
@@ -84,7 +155,7 @@ export function detectChapters(text: string): DetectResult {
   for (const { pattern, confidence } of CHAPTER_PATTERNS) {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
-      if (line && !isLikelyProseLine(line)) {
+      if (line && !isLikelyProseLine(line, confidence)) {
         const matched = pattern.test(line);
         if (matched) {
           const existing = matchMap.get(i);
@@ -127,8 +198,8 @@ export function detectChapters(text: string): DetectResult {
   // 未检测到章节
   if (bestMatches.length === 0) {
     warnings.push("No chapter titles detected; treating entire text as single chapter");
-    return {
-      chapters: [
+    const singleChapters = splitOversizedChapters(
+      [
         {
           chapterId: "chapter_0001",
           index: 0,
@@ -139,6 +210,11 @@ export function detectChapters(text: string): DetectResult {
           confidence: 0.3,
         },
       ],
+      text,
+      warnings,
+    );
+    return {
+      chapters: singleChapters,
       structureConfidence: 0.3,
       warnings,
     };
@@ -160,6 +236,13 @@ export function detectChapters(text: string): DetectResult {
     );
 
     if (/插图\s*$/.test(match.title) && bodyText.trim().length < 150) {
+      continue;
+    }
+
+    const isBareVolumeHeader =
+      !CHAPTER_PATTERNS[0]!.pattern.test(match.title) &&
+      /^第[零一二三四五六七八九十百千万\d]+[卷部册辑季](?:$|\s.{0,50})$/.test(match.title);
+    if (isBareVolumeHeader && bodyText.trim().length < 15 && nextMatch) {
       continue;
     }
 
@@ -186,12 +269,38 @@ export function detectChapters(text: string): DetectResult {
     chapters.push(chapter);
   }
 
+  if (chapters.length === 0) {
+    warnings.push("All candidate chapter headers were empty stubs; treating entire text as single chapter");
+    const singleChapters = splitOversizedChapters(
+      [
+        {
+          chapterId: "chapter_0001",
+          index: 0,
+          title: "全文",
+          startOffset: 0,
+          endOffset: text.length,
+          charCount: text.length,
+          confidence: 0.3,
+        },
+      ],
+      text,
+      warnings,
+    );
+    return {
+      chapters: singleChapters,
+      structureConfidence: 0.3,
+      warnings,
+    };
+  }
+
+  const finalChapters = splitOversizedChapters(chapters, text, warnings);
+
   // 计算整体置信度
   const avgConfidence =
-    chapters.reduce((sum, c) => sum + (c.confidence ?? 0), 0) / chapters.length;
+    finalChapters.reduce((sum, c) => sum + (c.confidence ?? 0), 0) / finalChapters.length;
 
   // 检查章节间距是否均匀 (不均匀降低置信度)
-  const charCounts = chapters.map((c) => c.charCount);
+  const charCounts = finalChapters.map((c) => c.charCount);
   const avgChars = charCounts.reduce((a, b) => a + b, 0) / charCounts.length;
   const variance =
     charCounts.reduce((sum, c) => sum + (c - avgChars) ** 2, 0) / charCounts.length;
@@ -206,7 +315,7 @@ export function detectChapters(text: string): DetectResult {
   // 尝试提取书名 (通常在前几行)
   const bookTitle = extractBookTitle(lines, bestMatches[0]?.lineIndex ?? 0);
 
-  return { chapters, bookTitle, structureConfidence, warnings };
+  return { chapters: finalChapters, bookTitle, structureConfidence, warnings };
 }
 
 function getLineOffset(lines: string[], lineIndex: number): number {

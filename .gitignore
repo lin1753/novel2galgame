@@ -34,8 +34,10 @@ data/config/model-profiles.json
 test/
 samplegame/
 data/test_image_experiments/
-# Root-level model download scripts only — apps/api/src/scripts is tracked source
-/scripts/
+# Root-level local helper/SFT scripts stay untracked; only public CLI installers are tracked
+/scripts/*
+!/scripts/install.ps1
+!/scripts/install.sh
 
 # Archived runtime data — never commit (2026-10-07 app.db incident:
 # `git checkout` rolled back the live DB while -wal/-shm lingered → cross-lineage corruption)

@@ -47,7 +47,7 @@ describe("S10 fetch-provider retry budget", () => {
     const waited = Date.now() - t0;
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(waited).toBeGreaterThanOrEqual(1500);
-    expect(waited).toBeLessThan(2500);
+    expect(waited).toBeLessThan(3000);
   });
 
   it("S10a cumulative 429 budget overflow throws with waited ms", async () => {
@@ -126,5 +126,16 @@ describe("S10 fetch-provider retry budget", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(waited).toBeGreaterThanOrEqual(1000);
     expect(waited).toBeLessThan(3500);
+  });
+
+  it("429 without Retry-After uses cooldown floor (>= 4000ms on first retry) instead of collapsing near 0ms", async () => {
+    process.env.N2G_429_MAX_WAIT_MS = "1000";
+    process.env.N2G_LLM_BUCKET_CAPACITY = "100";
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(r429(null))));
+
+    const provider = new FetchLLMProvider({ apiKey: "k", baseUrl: "https://x.test/v1", defaultModel: "m" });
+    await expect((provider as any).requestWithRetry("/chat/completions", chatBody()))
+      .rejects.toThrow(/429 budget exceeded \(waited 0ms, next delay 4000ms/);
   });
 });

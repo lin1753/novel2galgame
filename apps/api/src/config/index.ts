@@ -1,5 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   FetchLLMProvider,
   createImageProvider,
@@ -10,13 +11,23 @@ import {
 } from "@novel2gal/providers";
 import type { AgentModelConfig } from "../orchestrator/project-config.js";
 
+/** Resolve monorepo root cleanly regardless of current working directory. */
+export function findRepoRoot(startDir = path.dirname(fileURLToPath(import.meta.url))): string {
+  let dir = path.resolve(startDir);
+  while (dir !== path.parse(dir).root) {
+    if (fs.existsSync(path.join(dir, "pnpm-workspace.yaml"))) {
+      return dir;
+    }
+    dir = path.dirname(dir);
+  }
+  return path.resolve(startDir, "../../../..");
+}
+
+export const REPO_ROOT = findRepoRoot();
+
 export const config = {
   port: parseInt(process.env.PORT ?? "3002", 10),
-  dataDir:
-    process.env.DATA_DIR ??
-    (fs.existsSync("D:\\Project\\novel2glagame\\data")
-      ? "D:\\Project\\novel2glagame\\data"
-      : path.resolve("../../../data")),
+  dataDir: process.env.DATA_DIR ?? path.join(REPO_ROOT, "data"),
 };
 
 export type TextProviderKind = "openai-compatible" | "local-sft" | "ollama";

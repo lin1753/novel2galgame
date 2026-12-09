@@ -35,6 +35,16 @@ export function createExportRoutes() {
       projectTitle = proj.title || "Untitled";
     } catch {}
 
+    const wbNameMap = new Map<string, string>();
+    try {
+      const wb = JSON.parse(fs.readFileSync(path.join(projectDir, "world_bible.json"), "utf-8"));
+      for (const entry of Object.values<any>(wb?.characters ?? {})) {
+        if (entry?.characterId && entry?.canonicalName) {
+          wbNameMap.set(entry.characterId, entry.canonicalName);
+        }
+      }
+    } catch {}
+
     const scenesDir = path.join(projectDir, "scenes");
     const scripts: any[] = [];
     const characterMap = new Map<string, { characterId: string; canonicalName: string; aliases: string[] }>();
@@ -51,13 +61,18 @@ export function createExportRoutes() {
           const script = JSON.parse(fs.readFileSync(scriptPath, "utf-8"));
           scripts.push(script);
           for (const step of script.steps || []) {
-            if ((step.type === "say" || step.type === "thought") && step.characterId && step.displayName) {
-              if (!characterMap.has(step.characterId)) {
-                characterMap.set(step.characterId, {
-                  characterId: step.characterId,
-                  canonicalName: step.displayName,
+            if ((step.type === "say" || step.type === "thought" || step.type === "show" || step.type === "action") && step.characterId) {
+              const cid = String(step.characterId);
+              const resolvedName = step.displayName || step.characterName || wbNameMap.get(cid) || cid;
+              const existing = characterMap.get(cid);
+              if (!existing) {
+                characterMap.set(cid, {
+                  characterId: cid,
+                  canonicalName: resolvedName,
                   aliases: [],
                 });
+              } else if (existing.canonicalName === cid && resolvedName !== cid) {
+                existing.canonicalName = resolvedName;
               }
             }
           }

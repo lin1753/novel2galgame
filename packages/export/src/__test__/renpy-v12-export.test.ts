@@ -179,4 +179,95 @@ describe("Ren'Py IR v1.2 export, GUI skin & exact WorldBible lookup (Phase 4.2/4
     expect(Object.keys(manifest.assets.character.char_helper.expressions)).toEqual(["neutral"]);
     expect(manifest.assets.character.char_waiter).toBeUndefined();
   });
+
+  it("keeps canonical-8 slugs (shy/worried) aligned with art workshop, writes fallback PNGs for every declared image tag, and collapses transition+show into one with clause", async () => {
+    const { projectDir, exportDir } = makeTmpProject();
+
+    // Seed a real neutral image on disk to verify fallback copying to declared expressions and default.png
+    const realCharDir = path.join(projectDir, "assets", "images", "char", "char_a");
+    fs.mkdirSync(realCharDir, { recursive: true });
+    const fakeRealPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+    fs.writeFileSync(path.join(realCharDir, "neutral.png"), fakeRealPng);
+
+    const builder = new RenPyBuilder();
+    const res = await builder.build({
+      projectId: "p1",
+      title: "表情与过渡对齐测试",
+      outputDir: exportDir,
+      characters: [{ characterId: "char_a", canonicalName: "明里", aliases: [], gender: "female" }],
+      scripts: [
+        {
+          sceneId: "scene_align",
+          chapterId: "ch1",
+          mappingMode: "standard",
+          steps: [
+            { stepId: "s0", order: 0, type: "bg", backgroundId: "room" },
+            { stepId: "s1", order: 1, type: "transition", name: "fade" },
+            { stepId: "s2", order: 2, type: "show", characterId: "char_a", expression: "shy", position: "center" },
+            { stepId: "s3", order: 3, type: "show", characterId: "char_a", expression: "worried", position: "center" },
+            { stepId: "s4", order: 4, type: "say", characterId: "char_a", displayName: "明里", text: "别看过来……" },
+          ] as any,
+        },
+      ],
+    });
+
+    expect(res.success).toBe(true);
+    const scriptRpy = fs.readFileSync(path.join(exportDir, "game", "script.rpy"), "utf-8");
+    const charsRpy = fs.readFileSync(path.join(exportDir, "game", "characters.rpy"), "utf-8");
+
+    expect(scriptRpy).toContain("show char_a shy at center, character_display with fade");
+    expect(scriptRpy).not.toContain("with fade\n    with ");
+    expect(scriptRpy).not.toContain("blushing");
+    expect(scriptRpy).not.toContain("troubled");
+    expect(charsRpy).toContain('image char_a shy = "images/char/char_a/shy.png"');
+    expect(charsRpy).toContain('image char_a worried = "images/char/char_a/worried.png"');
+
+    // Every declared image statement resolves to an existing file on disk
+    for (const m of charsRpy.matchAll(/^image\s+[^\n=]+?=\s*"([^"]+)"/gm)) {
+      const targetFile = path.join(exportDir, "game", m[1]!);
+      expect(fs.existsSync(targetFile)).toBe(true);
+    }
+    // neutral.png was propagated to default.png and missing expressions
+    expect(fs.readFileSync(path.join(exportDir, "game", "images", "char", "char_a", "shy.png"))).toEqual(fakeRealPng);
+  });
+
+  it("filters unknown/crowd sprite definitions and auto-completes missing speakers so script.rpy has zero undefined references", async () => {
+    const { exportDir } = makeTmpProject();
+    const builder = new RenPyBuilder();
+    const res = await builder.build({
+      projectId: "p1",
+      title: "群演与未知角色容错",
+      outputDir: exportDir,
+      characters: [
+        { characterId: "char_main", canonicalName: "女主", aliases: [], gender: "female" },
+        { characterId: "char_unknown_crowd", canonicalName: "众人", aliases: [] },
+      ],
+      scripts: [
+        {
+          sceneId: "scene_crowd",
+          chapterId: "ch1",
+          mappingMode: "standard",
+          steps: [
+            { stepId: "s0", order: 0, type: "bg", backgroundId: "hall" },
+            { stepId: "s1", order: 1, type: "show", characterId: "char_unknown_crowd", expression: "neutral", position: "center" },
+            { stepId: "s2", order: 2, type: "say", characterId: "char_unknown_crowd", displayName: "侍女", text: "请用茶。" },
+            { stepId: "s3", order: 3, type: "say", characterId: "unknown", text: "远处传来脚步声。" },
+            { stepId: "s4", order: 4, type: "say", characterId: "char_extra", displayName: "队长", text: "集合！" },
+          ] as any,
+        },
+      ],
+    });
+
+    expect(res.success).toBe(true);
+    const scriptRpy = fs.readFileSync(path.join(exportDir, "game", "script.rpy"), "utf-8");
+    const charsRpy = fs.readFileSync(path.join(exportDir, "game", "characters.rpy"), "utf-8");
+
+    expect(scriptRpy).not.toContain("show char_unknown_crowd");
+    expect(scriptRpy).not.toMatch(/^\s+unknown\s+"/m);
+    expect(scriptRpy).toContain('"侍女" "请用茶。"');
+    expect(scriptRpy).toContain('narrator "远处传来脚步声。"');
+    expect(charsRpy).not.toContain("char_unknown_crowd");
+    expect(charsRpy).toContain('define char_extra = Character("队长"');
+    expect(fs.existsSync(path.join(exportDir, "game", "images", "char", "char_extra", "default.png"))).toBe(true);
+  });
 });

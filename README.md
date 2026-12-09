@@ -34,7 +34,8 @@ WorldBible v2.0 全书一致性记忆 · 纯 TypeScript 状态机管线 · Stage
 
 ## ✨ 功能特性
 
-- **中/日轻小说专项适配** —— 自动修复 UTF-8 / GB18030 / GBK 编码；支持日系卷话结构、`「」`/`『』`/`“”` 引号规范化与动作描写分离
+- **中/日轻小说专项适配** —— 自动修复 UTF-8 / GB18030 / GBK 编码；支持日系卷话结构（含句号结尾标题与全角数字分节）、`「」`/`『』`/`“”`/`‘’` 引号规范化与动作描写分离
+- **命令行一键安装与平滑升级 (`n2g`)** —— 支持 Windows / macOS / Linux 一行脚本安装、单端口生产启动（`n2g start`）与保留本地 `data/` 的快速更新（`n2g update`）
 - **WorldBible v2.0 全书一致性记忆** —— 已全面替代重型 Docker / ChromaDB RAG 方案；通过 0-token 预扫描 + Pass 0 云端归并建立项目隔离的角色与地点母表，支持人工锁定与同人异名合并
 - **纯 TS 确定性管线 + 断点续跑** —— [chapter-runner.ts](packages/pipeline/src/runner/chapter-runner.ts) 编排单章管线，配合阶段级 SHA256 缓存与磁盘产物重放，崩溃后一键对账恢复
 - **StageCompiler + IR v1.2** —— [stage-compiler.ts](packages/pipeline/src/compiler/stage-compiler.ts) 将导演台本编译为 11 种 Step 的 Zod 权威结构，支持 5 级景别、昼夜滤镜、镜头动效与 CC0 BGM 调度
@@ -148,7 +149,32 @@ data/           外部 Prompt、评测基准与本地运行数据目录 (运行�
 
 ## 🚀 快速开始
 
-**前置要求：** Node.js ≥ 20，pnpm ≥ 9
+**前置要求：** Git、Node.js ≥ 20（推荐通过 `n2g` 命令行安装与升级，完整保留本地 `data/` 数据与模型配置）
+
+### 方式一：命令行一键安装与更新（推荐）
+
+**Windows (PowerShell)：**
+
+```powershell
+irm https://raw.githubusercontent.com/lin1753/novel2galgame/main/scripts/install.ps1 | iex
+```
+
+**macOS / Linux：**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lin1753/novel2galgame/main/scripts/install.sh | bash
+```
+
+安装完成后即可在任意目录使用全局命令 `n2g`：
+
+| 命令 | 说明 |
+|---|---|
+| `n2g start` | 单端口启动生产模式（API + 工作台）并自动打开 `http://localhost:3002`（支持 `--port` / `--no-open` / `--dev`） |
+| `n2g update` | 检查远程更新、安全 `git pull --ff-only` 并重新构建（支持 `--check` 仅检查，保留 `data/` 数据） |
+| `n2g doctor` | 一键体检 Node/pnpm、`better-sqlite3` 原生绑定、`app.db` 完整性、模型槽位配置与端口占用 |
+| `n2g version` | 查看当前安装版本与 Git 提交哈希 |
+
+### 方式二：源码开发模式
 
 ```bash
 # 1. 克隆仓库并安装依赖
@@ -164,7 +190,7 @@ pnpm --filter @novel2gal/api dev         # 后端 API → http://localhost:3002
 pnpm --filter @novel2gal/workbench dev   # 前端工作台 → http://localhost:5173
 ```
 
-打开 `http://localhost:5173`：点击「新建项目」导入 `.txt` 小说 → 前往顶部「模型配置」填入 API Key 并点击「一键全链路预检」→ 进入项目「总览与制片台」点击 **一键制片**。
+打开 `http://localhost:3002`（生产模式）或 `http://localhost:5173`（开发模式）：点击「新建项目」导入 `.txt` 小说 → 前往顶部「模型配置」填入 API Key 并点击「一键全链路预检」→ 进入项目「总览与制片台」点击 **一键制片**。
 
 ### 构建与验证命令
 

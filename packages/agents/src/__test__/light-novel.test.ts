@@ -177,4 +177,64 @@ describe("Japanese Light Novel adaptations (WenKu8 / 轻之国度)", () => {
     expect(dialogues[0]!.originalText).toContain("明天的电车班次很多，即使迟了一点也没关系的。");
     expect(dialogues[1]!.preAttributedSpeakerId).toBe("char_akari");
   });
+
+  it("supports period-ending compound chapter titles, drops bare volume stubs, and detects full-width-space numbered chapters", () => {
+    const sample = [
+      "<求婚物语>",
+      "",
+      "第一卷 勇者大人突然向我求婚了！？",
+      "",
+      "序曲",
+      "在王城的花园里，微风轻轻吹过。",
+      "阳光洒在白色的石阶上，一切都显得那样宁静。",
+      "远处传来了钟楼正午的钟声。",
+      "露娜停下脚步，抬头望向阳台。",
+      "",
+      "1　来自勇者大人的求婚",
+      "「请你嫁给我吧！」勇者突然单膝跪地。",
+      "周围的卫兵和女仆全都露出了惊愕的表情。",
+      "大厅里一时间安静得连呼吸声都听得见。",
+      "露娜眨了眨眼睛，似乎还没反应过来。",
+      "",
+      "2　　侍女A的疑惑",
+      "这到底是怎么一回事啊。",
+      "昨天晚上明明还在讨论讨伐魔王的路线。",
+      "为什么清晨一醒来就变成求婚现场了呢。",
+      "旁边的侍女B悄悄拉了拉她的衣袖。",
+      "",
+      "第一卷 爱上27岁的JK 第一章 很久很久以前，有位非常美丽的公主。",
+      "夜幕降临在城市上方。",
+      "街角的霓虹灯一盏接着一盏亮了起来。",
+      "便利店的自动门随着客人的进出发出清脆声响。",
+      "结束了加班的她走在回家的夜路上。",
+    ].join("\n");
+
+    const detect = detectChapters(sample);
+    const titles = detect.chapters.map((c) => c.title);
+    expect(titles).not.toContain("第一卷 勇者大人突然向我求婚了！？");
+    expect(titles).toEqual([
+      "序曲",
+      "1　来自勇者大人的求婚",
+      "2　　侍女A的疑惑",
+      "第一卷 爱上27岁的JK 第一章 很久很久以前，有位非常美丽的公主。",
+    ]);
+  });
+
+  it("splits oversized chapters (>35,000 chars) at paragraph boundaries losslessly while leaving normal chapters intact", () => {
+    const para = "放学后的走廊阳光温柔地倾泻而下，两人的影子在木地板上拉得很长。\n";
+    const bigBody = para.repeat(Math.ceil(48000 / para.length));
+    const smallBody = para.repeat(50);
+    const sample = `第一章 超长篇章\n${bigBody}\n第二章 正常短章\n${smallBody}`;
+
+    const detect = detectChapters(sample);
+    const part1Slices = detect.chapters.filter((c) => c.title.startsWith("第一章 超长篇章"));
+    expect(part1Slices.length).toBeGreaterThanOrEqual(2);
+    for (const part of detect.chapters) {
+      expect(part.charCount).toBeLessThanOrEqual(35000);
+    }
+
+    const reconstructed = detect.chapters.map((c) => sample.slice(c.startOffset, c.endOffset)).join("");
+    expect(reconstructed).toBe(sample);
+    expect(detect.chapters.some((c) => c.title === "第二章 正常短章")).toBe(true);
+  });
 });

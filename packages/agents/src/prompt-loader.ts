@@ -59,17 +59,28 @@ export function sha256(s: string): string {
   return crypto.createHash("sha256").update(s, "utf8").digest("hex");
 }
 
-/** Monorepo root's data/prompts dir (created if missing). */
-function findPromptsDir(): string {
-  let rootDir = process.cwd();
-  // Traverse up to find the monorepo root
-  while (rootDir !== path.parse(rootDir).root) {
-    if (fs.existsSync(path.join(rootDir, "pnpm-workspace.yaml"))) {
-      break;
+function findRepoRootFrom(startDir: string): string | null {
+  let dir = path.resolve(startDir);
+  while (dir !== path.parse(dir).root) {
+    if (fs.existsSync(path.join(dir, "pnpm-workspace.yaml"))) {
+      return dir;
     }
-    rootDir = path.dirname(rootDir);
+    dir = path.dirname(dir);
   }
+  return null;
+}
 
+/** Monorepo root's data/prompts dir (works regardless of cwd when run via global CLI). */
+function findPromptsDir(): string {
+  const envDataDir = process.env.DATA_DIR?.trim();
+  if (envDataDir) {
+    const envPrompts = path.join(envDataDir, "prompts");
+    if (fs.existsSync(envPrompts) || (!findRepoRootFrom(process.cwd()) && !findRepoRootFrom(__dirname))) {
+      fs.mkdirSync(envPrompts, { recursive: true });
+      return envPrompts;
+    }
+  }
+  const rootDir = findRepoRootFrom(process.cwd()) ?? findRepoRootFrom(__dirname) ?? process.cwd();
   const promptsDir = path.join(rootDir, "data", "prompts");
   if (!fs.existsSync(promptsDir)) {
     fs.mkdirSync(promptsDir, { recursive: true });

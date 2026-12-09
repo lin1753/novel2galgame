@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import type { GameBuilder, ExportInput, ExportResult, ExportStats } from "../common/export-types.js";
 import { sanitizeAssetId, type TimeOfDay, type WorldBible } from "@novel2gal/core";
 import { validateIR } from "@novel2gal/ir";
-import { normalizeExpression } from "@novel2gal/agents";
+import { normalizeCanonical8Expression } from "@novel2gal/agents";
 import { extractAssets, createEmptyManifest, writeManifest, renderSvgToPngFile } from "@novel2gal/asset";
-import { generateScript } from "./script-generator.js";
+import { generateScript, isUnknownCharId } from "./script-generator.js";
 import { generateCharacters, generateCharacterImagesFromManifest } from "./character-generator.js";
 import { generatePlaceholders } from "./asset-manager.js";
 import { GUI_RPY, OPTIONS_RPY, SCREENS_RPY } from "./templates.js";
@@ -42,26 +42,42 @@ export class RenPyBuilder implements GameBuilder {
       fs.writeFileSync(scriptPath, scriptContent, "utf-8");
       generatedFiles.push(scriptPath);
 
-      // 3. Generate characters.rpy with expression-based image statements
-      const charContent = generateCharacters(input.characters);
-      // Collect expressions from scripts
-      // Scan vn-mapping output as-is: expression strings here are the raw IR
-      // aliases (downstream compat — vn_mapping output is NOT rewritten to
-      // canonical labels). Show lines in script.rpy and the image statements
-      // below both use these raw aliases so they keep resolving to each
-      // other; normalization lives in the manifest loop further down only.
+      // 3. Collect valid defined characters (filter unknown/crowd IDs, auto-complete any script speaker missing from input.characters)
+      const charById = new Map<string, (typeof input.characters)[number]>();
+      for (const ch of input.characters) {
+        if (!ch?.characterId || isUnknownCharId(ch.characterId)) continue;
+        charById.set(ch.characterId, ch);
+      }
+      for (const script of input.scripts) {
+        for (const step of script.steps) {
+          const st = step as any;
+          const cid = st?.characterId as string | undefined;
+          if (!cid || isUnknownCharId(cid)) continue;
+          const fallbackName = String(st.displayName || st.characterName || cid).trim() || cid;
+          const existing = charById.get(cid);
+          if (!existing) {
+            charById.set(cid, { characterId: cid, canonicalName: fallbackName, aliases: [] });
+          } else if (existing.canonicalName === cid && fallbackName !== cid) {
+            existing.canonicalName = fallbackName;
+          }
+        }
+      }
+      const effectiveCharacters = Array.from(charById.values());
+
+      const charContent = generateCharacters(effectiveCharacters);
       const charExpressions = new Map<string, Set<string>>();
       for (const script of input.scripts) {
         for (const step of script.steps) {
           if (step.type === "show" && (step as any).characterId && (step as any).expression) {
             const cid = (step as any).characterId;
+            if (isUnknownCharId(cid)) continue;
             const expr = (step as any).expression;
             if (!charExpressions.has(cid)) charExpressions.set(cid, new Set());
             charExpressions.get(cid)!.add(expr);
           }
         }
       }
-      const charImagesContent = generateCharacterImagesFromManifest(input.characters, charExpressions);
+      const charImagesContent = generateCharacterImagesFromManifest(effectiveCharacters, charExpressions);
       const charPath = path.join(gameDir, "characters.rpy");
       fs.writeFileSync(charPath, charContent + "\n" + charImagesContent, "utf-8");
       generatedFiles.push(charPath);
@@ -223,15 +239,15 @@ export class RenPyBuilder implements GameBuilder {
         } catch {}
       }
 
-      const characterNameMap = new Map(input.characters.map((c) => [c.characterId, c.canonicalName]));
+      const characterNameMap = new Map(effectiveCharacters.map((c) => [c.characterId, c.canonicalName]));
       // input.characters carry attribution gender — lowest-priority signal for the fallback
       const inputGenderMap = new Map(
-        input.characters
+        effectiveCharacters
           .filter((c) => (c as { gender?: unknown }).gender === "female" || (c as { gender?: unknown }).gender === "male")
           .map((c) => [c.characterId, (c as { gender?: string }).gender as string]),
       );
       const inputNameGenderMap = new Map(
-        input.characters
+        effectiveCharacters
           .filter((c) => (c as { gender?: unknown }).gender === "female" || (c as { gender?: unknown }).gender === "male")
           .map((c) => [c.canonicalName, (c as { gender?: string }).gender as string]),
       );
@@ -276,10 +292,11 @@ export class RenPyBuilder implements GameBuilder {
       }
 
       for (const [charId, expressions] of characters) {
+        if (isUnknownCharId(charId)) continue;
         // M4: group tableau belongs to the CG/background path — skip solo
         // sprite entries for isGroup or WorldBible cameo characters.
         const charNamePre = characterNameMap.get(charId) || charId;
-        const inputChar = input.characters.find((c) => c.characterId === charId) as any;
+        const inputChar = effectiveCharacters.find((c) => c.characterId === charId) as any;
         if (
           cameoCharIds.has(charId) ||
           groupCharIds.has(charId) ||
@@ -310,7 +327,7 @@ export class RenPyBuilder implements GameBuilder {
           // vn-mapping IR output is left untouched (downstream compat).
           // `expression` field + file slug use the normalized label; `label`
           // keeps the original alias for display/traceability.
-          const { label: normExpr, mapped } = normalizeExpression(expr);
+          const { label: normExpr, mapped } = normalizeCanonical8Expression(expr);
           if (!mapped) {
             console.warn(`[RenPyBuilder] Unknown expression "${expr}" for character ${charId} (${charName}); using raw name — consider adding it to EXPRESSION_MAP`);
           }
@@ -340,7 +357,7 @@ export class RenPyBuilder implements GameBuilder {
       generatedFiles.push(path.join(input.outputDir, "assets", "manifest.json"));
 
       // 6. Generate placeholder assets
-      const assetFiles = generatePlaceholders(input.scripts, input.characters, input.outputDir);
+      const assetFiles = generatePlaceholders(input.scripts, effectiveCharacters, input.outputDir);
       generatedFiles.push(...assetFiles);
 
       // 6b. Copy project-level real assets if available (overrides placeholders)
@@ -348,6 +365,36 @@ export class RenPyBuilder implements GameBuilder {
       if (fs.existsSync(projectAssetDir)) {
         const copied = this.copyProjectAssets(projectAssetDir, gameDir);
         generatedFiles.push(...copied);
+      }
+
+      // 6b-2. Guarantee every declared character expression PNG exists on disk (neutral.png / default.png fallback)
+      const exportCharRoot = path.join(gameDir, "images", "char");
+      const allDeclaredChars = new Set<string>([
+        ...effectiveCharacters.map((c) => c.characterId),
+        ...charExpressions.keys(),
+      ]);
+      for (const charId of allDeclaredChars) {
+        const safeId = sanitizeAssetId(charId);
+        const charDiskDir = path.join(exportCharRoot, safeId);
+        fs.mkdirSync(charDiskDir, { recursive: true });
+        const neutralPng = path.join(charDiskDir, "neutral.png");
+        const defaultPng = path.join(charDiskDir, "default.png");
+        const srcHasRealNeutral = fs.existsSync(path.join(projectAssetDir, "char", safeId, "neutral.png"));
+        const srcHasRealDefault = fs.existsSync(path.join(projectAssetDir, "char", safeId, "default.png"));
+        if (srcHasRealNeutral && !srcHasRealDefault && fs.existsSync(neutralPng)) {
+          fs.copyFileSync(neutralPng, defaultPng);
+          generatedFiles.push(defaultPng);
+        }
+        const fallbackSrc = fs.existsSync(neutralPng) ? neutralPng : fs.existsSync(defaultPng) ? defaultPng : null;
+        if (!fallbackSrc) continue;
+        for (const rawExpr of charExpressions.get(charId) ?? []) {
+          const exprId = sanitizeAssetId(normalizeCanonical8Expression(rawExpr).label);
+          const targetPng = path.join(charDiskDir, `${exprId}.png`);
+          if (!fs.existsSync(targetPng)) {
+            fs.copyFileSync(fallbackSrc, targetPng);
+            generatedFiles.push(targetPng);
+          }
+        }
       }
 
       // 6c. Procedurally generate commercial-grade Ren'Py GUI skins (100% original SVG -> PNG)
@@ -426,11 +473,21 @@ export class RenPyBuilder implements GameBuilder {
         }
       }
 
-      // 7. Copy Chinese font for text rendering & keep rpy font paths aligned with actual extension (.ttf vs .ttc)
+      // 7. Copy Chinese font for text rendering across Windows/macOS/Linux; fall back safely if absent
       const fontDir = path.join(gameDir, "fonts");
       fs.mkdirSync(fontDir, { recursive: true });
-      const fontCandidates = ["C:/Windows/Fonts/simhei.ttf", "C:/Windows/Fonts/msyh.ttc"];
-      let copiedFontExt = ".ttf";
+      const fontCandidates = [
+        "C:/Windows/Fonts/simhei.ttf",
+        "C:/Windows/Fonts/msyh.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+      ];
+      let copiedFontExt: string | null = null;
       for (const src of fontCandidates) {
         if (fs.existsSync(src)) {
           const ext = path.extname(src);
@@ -440,7 +497,12 @@ export class RenPyBuilder implements GameBuilder {
           break;
         }
       }
-      if (copiedFontExt !== ".ttf") {
+      if (!copiedFontExt) {
+        warnings.push("No system CJK font found; falling back to Ren'Py built-in DejaVuSans.ttf");
+        const guiPath = path.join(gameDir, "gui.rpy");
+        fs.writeFileSync(guiPath, fs.readFileSync(guiPath, "utf-8").replace(/fonts\/simhei\.ttf/g, "DejaVuSans.ttf"), "utf-8");
+        fs.writeFileSync(charPath, fs.readFileSync(charPath, "utf-8").replace(/fonts\/simhei\.ttf/g, "DejaVuSans.ttf"), "utf-8");
+      } else if (copiedFontExt !== ".ttf") {
         const guiPath = path.join(gameDir, "gui.rpy");
         fs.writeFileSync(guiPath, fs.readFileSync(guiPath, "utf-8").replace(/fonts\/simhei\.ttf/g, `fonts/simhei${copiedFontExt}`), "utf-8");
         fs.writeFileSync(charPath, fs.readFileSync(charPath, "utf-8").replace(/fonts\/simhei\.ttf/g, `fonts/simhei${copiedFontExt}`), "utf-8");
@@ -456,7 +518,7 @@ export class RenPyBuilder implements GameBuilder {
       const stats: ExportStats = {
         totalScenes: input.scripts.length,
         totalSteps: input.scripts.reduce((sum, s) => sum + s.steps.length, 0),
-        totalCharacters: input.characters.length,
+        totalCharacters: effectiveCharacters.length,
         generatedFiles,
       };
 

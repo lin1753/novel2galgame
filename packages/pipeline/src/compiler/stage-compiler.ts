@@ -114,6 +114,41 @@ export function inferBgmTrack(mood?: string, textHint?: string): BgmTrackId {
   return "daily";
 }
 
+const VALID_SHOT_TYPES = new Set<NonNullable<ShowStep["shotType"]>>([
+  "full_body",
+  "thigh",
+  "waist",
+  "bust",
+  "closeup",
+]);
+
+const VALID_ENTER_EFFECTS = new Set<NonNullable<ShowStep["enterEffect"]>>([
+  "none",
+  "fade_in",
+  "slide_in_left",
+  "slide_in_right",
+  "bounce",
+]);
+
+const ENTER_EFFECT_ALIASES: Record<string, NonNullable<ShowStep["enterEffect"]>> = {
+  cut: "none",
+  instant: "none",
+  fade: "fade_in",
+  dissolve: "fade_in",
+  slide_left: "slide_in_left",
+  slide_right: "slide_in_right",
+};
+
+export function normalizeEnterEffect(raw: unknown): ShowStep["enterEffect"] | undefined {
+  if (typeof raw !== "string") return undefined;
+  const key = raw.trim().toLowerCase();
+  if (!key) return undefined;
+  if (VALID_ENTER_EFFECTS.has(key as NonNullable<ShowStep["enterEffect"]>)) {
+    return key as NonNullable<ShowStep["enterEffect"]>;
+  }
+  return ENTER_EFFECT_ALIASES[key];
+}
+
 const POSITION_SLOTS: Array<NonNullable<ShowStep["position"]>> = [
   "center",
   "left",
@@ -216,6 +251,31 @@ export function compileStageScript(
     stepsSinceZoom = 0;
   };
 
+  const pushOrMergeTrailingShow = (
+    cid: string,
+    st: OnStageEntry,
+    targetEmphasis: "normal" | "focus" | "dim",
+  ) => {
+    for (let i = outSteps.length - 1; i >= 0; i--) {
+      const prevStep = outSteps[i] as any;
+      if (prevStep.type !== "show") break;
+      if (prevStep.characterId === cid) {
+        prevStep.emphasis = targetEmphasis;
+        return;
+      }
+    }
+    outSteps.push({
+      stepId: nextStepId("emp"),
+      type: "show",
+      order: 0,
+      characterId: cid,
+      expression: st.expression,
+      position: st.position,
+      ...(st.shotType ? { shotType: st.shotType } : {}),
+      emphasis: targetEmphasis,
+    });
+  };
+
   const applyFocusRotation = (activeSpeakerId: string | null) => {
     if (onStage.size < 2) {
       // Single character on screen stays crisp "focus" when speaking, "normal" on narration
@@ -224,16 +284,7 @@ export function compileStageScript(
           activeSpeakerId && cid === activeSpeakerId ? "focus" : "normal";
         if (st.emphasis !== targetEmphasis) {
           st.emphasis = targetEmphasis;
-          outSteps.push({
-            stepId: nextStepId("emp"),
-            type: "show",
-            order: 0,
-            characterId: cid,
-            expression: st.expression,
-            position: st.position,
-            ...(st.shotType ? { shotType: st.shotType } : {}),
-            emphasis: targetEmphasis,
-          });
+          pushOrMergeTrailingShow(cid, st, targetEmphasis);
         }
       }
       return;
@@ -248,16 +299,7 @@ export function compileStageScript(
         : "normal";
       if (st.emphasis !== targetEmphasis) {
         st.emphasis = targetEmphasis;
-        outSteps.push({
-          stepId: nextStepId("emp"),
-          type: "show",
-          order: 0,
-          characterId: cid,
-          expression: st.expression,
-          position: st.position,
-          ...(st.shotType ? { shotType: st.shotType } : {}),
-          emphasis: targetEmphasis,
-        });
+        pushOrMergeTrailingShow(cid, st, targetEmphasis);
       }
     }
   };
@@ -323,22 +365,34 @@ export function compileStageScript(
         }
       }
 
+      const normalizedShot =
+        typeof step.shotType === "string" && VALID_SHOT_TYPES.has(step.shotType as NonNullable<ShowStep["shotType"]>)
+          ? (step.shotType as NonNullable<ShowStep["shotType"]>)
+          : undefined;
+      const normalizedEnter = normalizeEnterEffect(step.enterEffect);
+
       const nextEntry: OnStageEntry = {
         characterId: cid,
         expression: expr,
         position: pos,
-        shotType: step.shotType ?? prev?.shotType,
+        shotType: normalizedShot ?? prev?.shotType,
         emphasis: "normal",
       };
       onStage.set(cid, nextEntry);
 
-      outSteps.push({
+      const sanitizedShow: Record<string, unknown> = {
         ...step,
         characterId: cid,
         expression: expr,
         position: pos,
         emphasis: "normal",
-      });
+      };
+      if (normalizedShot) sanitizedShow.shotType = normalizedShot;
+      else delete sanitizedShow.shotType;
+      if (normalizedEnter) sanitizedShow.enterEffect = normalizedEnter;
+      else delete sanitizedShow.enterEffect;
+
+      outSteps.push(sanitizedShow as unknown as VNStep);
       continue;
     }
 
@@ -364,7 +418,7 @@ export function compileStageScript(
             characterId: cid,
             expression: "neutral",
             position: pos,
-            emphasis: "normal",
+            emphasis: "focus",
           });
           outSteps.push({
             stepId: nextStepId("auto"),
@@ -373,7 +427,7 @@ export function compileStageScript(
             characterId: cid,
             expression: "neutral",
             position: pos,
-            emphasis: "normal",
+            emphasis: "focus",
             sourceUnitIds: [],
           });
         }

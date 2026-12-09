@@ -1,6 +1,9 @@
 import express from "express";
 import cors from "cors";
+import fs from "node:fs";
+import path from "node:path";
 import { createDatabase, checkDatabaseIntegrity } from "@novel2gal/storage";
+import { REPO_ROOT } from "../config/index.js";
 import { createProjectRoutes } from "../routes/projects.js";
 import { createSceneRoutes } from "../routes/scenes.js";
 import { createConfigRoutes } from "../routes/config.js";
@@ -10,10 +13,16 @@ import { createAutoExportRoutes } from "../routes/auto-export.js";
 import { createAssetRoutes } from "../routes/assets.js";
 import type { LLMProvider } from "@novel2gal/providers";
 
+export interface CreateServerOptions {
+  workbenchDistDir?: string;
+  serveStatic?: boolean;
+}
+
 export function createServer(
   db: ReturnType<typeof createDatabase>,
   provider: LLMProvider | null,
   setProvider?: (p: LLMProvider) => void,
+  options?: CreateServerOptions,
 ) {
   const app = express();
 
@@ -28,6 +37,40 @@ export function createServer(
     credentials: true,
   }));
   app.use(express.json({ limit: "10mb" }));
+
+  // Standalone single-port SPA hosting (used by `n2g start` / `node apps/api/dist/index.js`)
+  const workbenchDistDir =
+    options?.workbenchDistDir ??
+    process.env.WORKBENCH_DIST_DIR ??
+    path.join(REPO_ROOT, "apps", "workbench", "dist");
+  const indexHtmlPath = path.join(workbenchDistDir, "index.html");
+  const staticEnabled =
+    (options?.serveStatic ?? process.env.SERVE_STATIC !== "0") &&
+    fs.existsSync(indexHtmlPath);
+
+  if (staticEnabled) {
+    app.use(express.static(workbenchDistDir, { index: false }));
+    app.use((req, res, next) => {
+      if (req.method !== "GET") return next();
+      if (req.path === "/api" || req.path.startsWith("/api/") || req.path === "/health") {
+        return next();
+      }
+      const accept = String(req.headers.accept ?? "");
+      const wantsHtml = req.path === "/" || accept.includes("text/html");
+      if (wantsHtml && !path.extname(req.path)) {
+        return res.sendFile(indexHtmlPath);
+      }
+      next();
+    });
+  }
+
+  // Strip /api prefix so single-port production UI requests share identical routes with Vite dev proxy
+  app.use((req, _res, next) => {
+    if (req.url === "/api" || req.url.startsWith("/api/") || req.url.startsWith("/api?")) {
+      req.url = req.url.slice(4) || "/";
+    }
+    next();
+  });
 
   // Timeout policy (acceptance item 2, 2026-10-07) — three tiers:
   // 1. SSE /progress streams are long-lived by design: exempt (0 = no cap)

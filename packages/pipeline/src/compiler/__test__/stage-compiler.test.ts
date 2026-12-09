@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { VNScript, WorldBible } from "@novel2gal/core";
+import { validateIR } from "@novel2gal/ir";
 import { compileStageScript, toCanonical8Expression } from "../stage-compiler.js";
 
 const BIBLE: WorldBible = {
@@ -119,5 +120,61 @@ describe("StageCompiler (Phase 3.3)", () => {
       { worldBible: BIBLE, sceneMood: "warm", previousBgmTrack: activeBgmTrack },
     );
     expect(second.script.steps.some((s) => s.type === "bgm")).toBe(false);
+  });
+
+  it("merges consecutive show + say focus updates in-place instead of emitting duplicate show steps", () => {
+    const withPriorShow: VNScript = {
+      sceneId: "s_merge",
+      chapterId: "ch1",
+      mappingMode: "standard",
+      steps: [
+        { stepId: "0", type: "bg", order: 0, backgroundId: "cafe_interior" },
+        { stepId: "1", type: "show", order: 1, characterId: "char_a", expression: "neutral", position: "center" },
+        { stepId: "2", type: "say", order: 2, characterId: "char_a", displayName: "林晓", text: "你好。" },
+      ],
+    };
+    const res1 = compileStageScript(withPriorShow, { worldBible: BIBLE });
+    const shows1 = res1.script.steps.filter((s) => s.type === "show") as any[];
+    expect(shows1).toHaveLength(1);
+    expect(shows1[0].emphasis).toBe("focus");
+
+    const autoInserted: VNScript = {
+      sceneId: "s_auto",
+      chapterId: "ch1",
+      mappingMode: "standard",
+      steps: [
+        { stepId: "0", type: "bg", order: 0, backgroundId: "cafe_interior" },
+        { stepId: "1", type: "say", order: 1, characterId: "char_a", displayName: "林晓", text: "直接出场说话。" },
+      ],
+    };
+    const res2 = compileStageScript(autoInserted, { worldBible: BIBLE });
+    const shows2 = res2.script.steps.filter((s) => s.type === "show") as any[];
+    expect(shows2).toHaveLength(1);
+    expect(shows2[0].emphasis).toBe("focus");
+  });
+
+  it("sanitizes invalid enterEffect ('cut') and shotType values to keep IR strictly schema-valid", () => {
+    const raw: VNScript = {
+      sceneId: "s_sanitize",
+      chapterId: "ch1",
+      mappingMode: "standard",
+      steps: [
+        { stepId: "0", type: "bg", order: 0, backgroundId: "cafe_interior" },
+        { stepId: "1", type: "show", order: 1, characterId: "char_a", expression: "neutral", position: "center", enterEffect: "cut" as any, shotType: "extreme_wide" as any },
+        { stepId: "2", type: "show", order: 2, characterId: "char_b", expression: "neutral", position: "right", enterEffect: "zoom_warp" as any, shotType: "bust" },
+      ],
+    };
+
+    const { script } = compileStageScript(raw, { worldBible: BIBLE });
+    const val = validateIR(script);
+    expect(val.valid).toBe(true);
+    expect(val.errors).toEqual([]);
+
+    const showA = script.steps.find((s) => s.type === "show" && s.characterId === "char_a") as any;
+    const showB = script.steps.find((s) => s.type === "show" && s.characterId === "char_b") as any;
+    expect(showA.enterEffect).toBe("none");
+    expect(showA.shotType).toBeUndefined();
+    expect(showB.enterEffect).toBeUndefined();
+    expect(showB.shotType).toBe("bust");
   });
 });

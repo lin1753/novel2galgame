@@ -27,6 +27,7 @@ import {
   writeProjectState,
 } from "@novel2gal/storage";
 import type { ChapterState, ProjectState } from "@novel2gal/core";
+import { REPO_ROOT } from "../config/index.js";
 import { runChapterWithGraph } from "../orchestrator/run-chapter-graph.js";
 
 // ── M7 断言正则（与 character-bible M7 验收一致） ────────────────────────────
@@ -181,9 +182,9 @@ export async function preflight(opts: SmokeOptions, deps: SmokeDeps): Promise<Pr
   const dataDirResolved = path.resolve(opts.dataDir);
   const dataDirSource = process.env.DATA_DIR
     ? "DATA_DIR 环境变量"
-    : fs.existsSync("D:\\Project\\novel2glagame\\data")
+    : fs.existsSync(path.join(REPO_ROOT, "data"))
       ? "仓库默认 data/（DATA_DIR 未设置）"
-      : "相对路径回退 ../../../data（DATA_DIR 未设置）";
+      : "相对路径回退 data/（DATA_DIR 未设置）";
 
   if (!fs.existsSync(opts.dataDir)) {
     return {

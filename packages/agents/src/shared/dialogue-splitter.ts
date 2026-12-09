@@ -112,6 +112,7 @@ function cleanQuoteSegment(raw: string): string {
   const t = raw.trim();
   if (
     (t.startsWith("“") && t.endsWith("”")) ||
+    (t.startsWith("‘") && t.endsWith("’")) ||
     (t.startsWith("「") && t.endsWith("」")) ||
     (t.startsWith("『") && t.endsWith("』")) ||
     (t.startsWith('"') && t.endsWith('"'))
@@ -141,12 +142,15 @@ const LEADING_HEADER_PATTERNS: RegExp[] = [
 ];
 
 function isLeadingChapterHeader(line: string): boolean {
-  if (line.length > 70 || /[。，,；]$/.test(line)) return false;
+  if (line.length > 70 || /[，,；]$/.test(line)) return false;
+  if (/^第[零一二三四五六七八九十百千万\d]+[章节话回篇集卷部](?:的|里|中|是|讲|写|有|在).*。$/.test(line)) {
+    return false;
+  }
   return LEADING_HEADER_PATTERNS.some((p) => p.test(line));
 }
 
 function hasUnclosedQuote(line: string): { open: string; close: string } | null {
-  const pairs: Array<[string, string]> = [["「", "」"], ["“", "”"], ["『", "』"]];
+  const pairs: Array<[string, string]> = [["「", "」"], ["“", "”"], ["‘", "’"], ["『", "』"]];
   for (const [open, close] of pairs) {
     let opens = 0;
     let closes = 0;
@@ -239,7 +243,7 @@ export function splitChapterDeterministically(
 
     // Pairwise quote scan using quote-pair stack
     const segments: Array<{ kind: "quote" | "text"; text: string; start: number; end: number }> = [];
-    const quotePairs: Record<string, string> = { "“": "”", "「": "」", "『": "』", '"': '"' };
+    const quotePairs: Record<string, string> = { "“": "”", "‘": "’", "「": "」", "『": "』", '"': '"' };
     let idx = 0;
     let textStart = 0;
 

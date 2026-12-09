@@ -1,8 +1,15 @@
 {
   "name": "all-novel-can-be-galgame",
+  "version": "0.2.0",
   "private": true,
   "packageManager": "pnpm@9.15.4",
+  "bin": {
+    "n2g": "./bin/n2g.mjs",
+    "novel2galgame": "./bin/n2g.mjs"
+  },
   "scripts": {
+    "start": "node bin/n2g.mjs start",
+    "doctor": "node bin/n2g.mjs doctor",
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",

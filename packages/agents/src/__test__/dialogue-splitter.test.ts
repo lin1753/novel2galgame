@@ -238,4 +238,22 @@ describe("Deterministic dialogue-splitter & 2500-char index protocol (Phase 3.1/
     expect(units).toHaveLength(1);
     expect(units[0]!.originalText).toBe("她轻声说：“你好");
   });
+
+  it("extracts single curly quotes ‘…’ as dialogue while preserving inline quoted emphasis in narration and stripping period-ending leading headers", () => {
+    const text = [
+      "第一卷 想跟实体化的小铃一起作曲。",
+      "‘从很久以前就喜欢你了！’明里笑着说。",
+      "但愿这份‘麻烦’不会成为你的人生意义。",
+    ].join("\n");
+
+    const units = splitChapterDeterministically("ch_single_curly", text, SAMPLE_BIBLE);
+    expect(units.some((u) => u.originalText.includes("第一卷 想跟实体化的小铃一起作曲"))).toBe(false);
+
+    const dialogues = units.filter((u) => u.suggestedType === "dialogue");
+    expect(dialogues).toHaveLength(1);
+    expect(dialogues[0]!.originalText).toContain("从很久以前就喜欢你了！");
+
+    const narrations = units.filter((u) => u.suggestedType === "narration");
+    expect(narrations.some((u) => u.originalText === "但愿这份‘麻烦’不会成为你的人生意义。")).toBe(true);
+  });
 });

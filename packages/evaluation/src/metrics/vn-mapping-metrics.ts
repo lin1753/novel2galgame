@@ -1,6 +1,13 @@
 import type { VNScript, NarrativeUnit } from "@novel2gal/core";
 import { metric, type MetricResult } from "./common.js";
 
+function stripOuterQuotes(s: string): string {
+  return s
+    .trim()
+    .replace(/^[“”‘’「」『』"\s]+|[“”‘’「」『』"\s]+$/g, "")
+    .trim();
+}
+
 export function evaluateVNMapping(
   vnScript: VNScript,
   originalUnits: NarrativeUnit[]
@@ -13,9 +20,9 @@ export function evaluateVNMapping(
   // Dialogue retention rate: dialogue units preserved as say steps
   let retainedDialogues = 0;
   for (const du of dialogueUnits) {
-    const duText = du.originalText.trim();
+    const duText = stripOuterQuotes(du.originalText);
     const found = saySteps.some((ss) => {
-      const stepText = (ss as { text?: string }).text?.trim() ?? "";
+      const stepText = stripOuterQuotes((ss as { text?: string }).text ?? "");
       // Empty or single-char texts match almost anything via substring checks,
       // inflating retention to 1.0 — require meaningful overlap
       if (stepText.length < 2 || duText.length < 2) return stepText === duText;
@@ -31,13 +38,13 @@ export function evaluateVNMapping(
   const textSteps = vnScript.steps.filter(
     (s) => s.type === "say" || s.type === "narration" || s.type === "thought"
   );
-  const originalTexts = new Set(originalUnits.map((u) => u.originalText.trim()));
+  const originalTexts = new Set(originalUnits.map((u) => stripOuterQuotes(u.originalText)));
   let nonOriginalCount = 0;
   for (const step of textSteps) {
-    const stepText = (step as { text?: string }).text?.trim() ?? "";
+    const stepText = stripOuterQuotes((step as { text?: string }).text ?? "");
     if (!stepText) continue;
     const isOriginal = originalTexts.has(stepText) ||
-      [...originalTexts].some((ot) => ot.includes(stepText) || stepText.includes(ot));
+      [...originalTexts].some((ot) => ot.length >= 2 && (ot.includes(stepText) || stepText.includes(ot)));
     if (!isOriginal) nonOriginalCount++;
   }
   const nonOriginalRate = textSteps.length === 0 ? 0 : nonOriginalCount / textSteps.length;
@@ -49,12 +56,24 @@ export function evaluateVNMapping(
   );
   results.push(metric("step_schema_validity", validSteps.length / Math.max(vnScript.steps.length, 1), { target: 0.98 }));
 
-  // Step type distribution
+  // Step type distribution (IR v1.2 11 step types)
   const typeDist: Record<string, number> = {};
   for (const s of vnScript.steps) {
     typeDist[s.type] = (typeDist[s.type] ?? 0) + 1;
   }
-  const validTypes = ["bg", "show", "hide", "narration", "say", "thought", "pause", "transition"];
+  const validTypes = [
+    "bg",
+    "show",
+    "hide",
+    "narration",
+    "say",
+    "thought",
+    "action",
+    "scene_description",
+    "pause",
+    "transition",
+    "bgm",
+  ];
   const invalidSteps = vnScript.steps.filter((s) => !validTypes.includes(s.type));
   results.push(metric("invalid_step_type_rate", invalidSteps.length / Math.max(vnScript.steps.length, 1)));
 

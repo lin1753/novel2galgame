@@ -1,7 +1,15 @@
 import { sanitizeAssetId, type VNScript, type VNStep, type SayStep, type ThoughtStep, type BgStep, type ShowStep, type HideStep, type NarrationStep, type PauseStep, type TransitionStep } from "@novel2gal/core";
-import { normalizeExpression } from "@novel2gal/agents";
+import { normalizeCanonical8Expression } from "@novel2gal/agents";
 
 const VALID_POSITIONS = new Set(["left_far", "left", "center", "right", "right_far"]);
+
+export function isUnknownCharId(cid?: string | null): boolean {
+  if (!cid) return true;
+  const trimmed = cid.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  return lower === "unknown" || /^char_unknown(?:_|$)/.test(lower) || trimmed === "旁白";
+}
 
 /**
  * Map a free-form transition name to a Ren'Py built-in transition.
@@ -140,6 +148,7 @@ export function generateScript(scripts: VNScript[]): string {
 
         case "show": {
           const s = step as ShowStep;
+          if (isUnknownCharId(s.characterId)) break;
           const id = sanitizeAssetId(s.characterId);
           let pos: string | undefined;
           if (s.position && VALID_POSITIONS.has(s.position)) {
@@ -151,7 +160,7 @@ export function generateScript(scripts: VNScript[]): string {
           // M5: normalize the expression tag so `show` matches the image
           // statement tags + manifest file slugs (both normalized). Raw
           // aliases pass through unchanged when unmapped.
-          const expr = s.expression ? ` ${sanitizeAssetId(normalizeExpression(s.expression).label)}` : "";
+          const expr = s.expression ? ` ${sanitizeAssetId(normalizeCanonical8Expression(s.expression).label)}` : "";
           
           // Build transform chain: position, shot type, emphasis, lighting tint
           const transforms: string[] = [];
@@ -163,21 +172,26 @@ export function generateScript(scripts: VNScript[]): string {
           if (currentTimeOfDay === "sunset") transforms.push("sprite_tint_sunset");
           else if (currentTimeOfDay === "night") transforms.push("sprite_tint_night");
 
-          const withClauseShow = s.enterEffect === "fade_in" ? " with dissolve"
-            : s.enterEffect === "slide_in_left" ? " with moveinleft"
-            : s.enterEffect === "slide_in_right" ? " with moveinright"
-            : " with dissolve";
+          const showTrans =
+            s.enterEffect === "slide_in_left"
+              ? "moveinleft"
+              : s.enterEffect === "slide_in_right"
+                ? "moveinright"
+                : (lastTransition ?? "dissolve");
+          lastTransition = null;
+          const withClauseShow = ` with ${showTrans}`;
           const atClause = ` at ${transforms.join(", ")}`;
           lines.push(`    show ${id}${expr}${atClause}${withClauseShow}`);
-          flushTransitionAsStatement();
           break;
         }
 
         case "hide": {
           const h = step as HideStep;
-          // Ren'Py `hide` does not accept `at <transform>`; use transition clause `with dissolve`
-          lines.push(`    hide ${sanitizeAssetId(h.characterId)} with dissolve`);
-          flushTransitionAsStatement();
+          if (isUnknownCharId(h.characterId)) break;
+          // Ren'Py `hide` does not accept `at <transform>`; consume any pending transition once
+          const hideTrans = lastTransition ?? "dissolve";
+          lastTransition = null;
+          lines.push(`    hide ${sanitizeAssetId(h.characterId)} with ${hideTrans}`);
           break;
         }
 
@@ -194,10 +208,9 @@ export function generateScript(scripts: VNScript[]): string {
           restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as any; // ActionStep
-          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
-          if (s.characterId) {
-            // Can be styled in Ren'Py layer later
+          if (s.characterId && !isUnknownCharId(s.characterId)) {
+            const char = sanitizeAssetId(s.characterId);
             lines.push(`    ${char} "{i}${text}{/i}"${withClause}`);
           } else {
             lines.push(`    "${text}"${withClause}`);
@@ -209,9 +222,18 @@ export function generateScript(scripts: VNScript[]): string {
           restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as SayStep;
-          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
-          lines.push(`    ${char} "${text}"${withClause}`);
+          if (!s.characterId || isUnknownCharId(s.characterId)) {
+            const disp = (s.displayName ?? "").trim();
+            if (disp && disp.toLowerCase() !== "unknown" && disp !== "旁白") {
+              lines.push(`    "${escapeRenpyString(disp)}" "${text}"${withClause}`);
+            } else {
+              lines.push(`    narrator "${text}"${withClause}`);
+            }
+          } else {
+            const char = sanitizeAssetId(s.characterId);
+            lines.push(`    ${char} "${text}"${withClause}`);
+          }
           break;
         }
 
@@ -222,7 +244,7 @@ export function generateScript(scripts: VNScript[]): string {
             thoughtBlurActive = true;
           }
           const s = step as ThoughtStep;
-          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
+          const char = s.characterId && !isUnknownCharId(s.characterId) ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
           lines.push(`    ${char} "（${text}）"${withClause}`);
           break;

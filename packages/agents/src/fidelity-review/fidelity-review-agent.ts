@@ -9,6 +9,7 @@ export interface FidelityReviewInput {
   chapterId: string;
   vnScript: VNScript;
   originalUnits: NarrativeUnit[];
+  characters?: Array<{ characterId: string; canonicalName: string }>;
 }
 
 export const SYSTEM_PROMPT = `你是一个视觉小说脚本忠实度审核专家。你的任务是审核 VN 脚本是否忠实于原始小说文本。
@@ -63,15 +64,44 @@ export async function runFidelityReviewAgent(
   const { sceneId, chapterId, vnScript, originalUnits } = input;
   const systemPrompt = loadPrompt("fidelity-review", SYSTEM_PROMPT);
 
+  // 自动收集 characterId <-> canonicalName 对照表，消除英文 ID 与中文显示名脱节导致的归属误报
+  const charIdToName = new Map<string, string>();
+  for (const ch of input.characters ?? []) {
+    if (ch.characterId && ch.canonicalName && ch.canonicalName !== ch.characterId) {
+      charIdToName.set(ch.characterId, ch.canonicalName);
+    }
+  }
+  for (const s of vnScript.steps) {
+    const cid = (s as any).characterId as string | undefined;
+    const cname = ((s as any).displayName ?? (s as any).characterName) as string | undefined;
+    if (cid && cname && cname !== cid && !charIdToName.has(cid)) {
+      charIdToName.set(cid, cname);
+    }
+  }
+  const formatCharTag = (id?: string, name?: string): string => {
+    if (id && name && id !== name) return `[${id}/${name}] `;
+    if (id) {
+      const mapped = charIdToName.get(id);
+      if (mapped) return `[${id}/${mapped}] `;
+      return `[${id}] `;
+    }
+    if (name) return `[${name}] `;
+    return "";
+  };
+
   const scriptText = vnScript.steps
     .map((s) => {
       if ("text" in s) {
-        const speaker = (s as any).displayName ?? (s as any).characterName ?? (s as any).characterId;
-        const who = speaker ? `[${speaker}] ` : "";
+        const cid = (s as any).characterId as string | undefined;
+        const cname = ((s as any).displayName ?? (s as any).characterName) as string | undefined;
+        const who = formatCharTag(cid, cname);
         return `[${s.order}](${s.type}) ${who}${sanitizeForPrompt((s as { text: string }).text)}`;
       }
       if ("backgroundLabel" in s) return `[${s.order}](${s.type}) ${(s as { backgroundLabel?: string }).backgroundLabel ?? ""}`;
-      if ("characterId" in s && (s as any).characterId) return `[${s.order}](${s.type}) [${(s as any).characterId}]`;
+      if ("characterId" in s && (s as any).characterId) {
+        const cid = (s as any).characterId as string;
+        return `[${s.order}](${s.type}) ${formatCharTag(cid).trimEnd()}`;
+      }
       return `[${s.order}](${s.type})`;
     })
     .join("\n");
@@ -80,17 +110,23 @@ export async function runFidelityReviewAgent(
     .map((u) => {
       const attr = (u as any).attribution;
       const who = attr?.speakerId ?? attr?.actorId ?? attr?.thinkerId;
-      const whoTag = who ? `[${who}] ` : "";
+      const whoName = attr?.speakerName ?? attr?.actorName;
+      const whoTag = who ? formatCharTag(who, whoName) : "";
       return `[${u.order}](${u.type}) ${whoTag}${sanitizeForPrompt(u.originalText)}`;
     })
     .join("\n");
+
+  const charMappingBlock =
+    charIdToName.size > 0
+      ? `角色ID对照表:\n${Array.from(charIdToName.entries()).map(([id, name]) => `- ${id} = ${name}`).join("\n")}\n\n`
+      : "";
 
   const userPrompt = `请审核以下 VN 脚本的忠实度。
 
 场景ID: ${sceneId}
 章节ID: ${chapterId}
 
-原始叙事单元:
+${charMappingBlock}原始叙事单元:
 ${originalText}
 
 VN 脚本步骤:

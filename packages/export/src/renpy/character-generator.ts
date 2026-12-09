@@ -1,5 +1,5 @@
 import { sanitizeAssetId, type CharacterRef } from "@novel2gal/core";
-import { normalizeExpression } from "@novel2gal/agents";
+import { normalizeCanonical8Expression } from "@novel2gal/agents";
 
 function escapeCharacterName(str: string): string {
   return str
@@ -71,8 +71,11 @@ export function generateCharacterImagesFromManifest(
       // manifest loop is the source of truth for alias→label mapping; unknown
       // aliases pass through identically here, so tags stay consistent even
       // for unmapped names.
+      const seenExprIds = new Set<string>();
       for (const expr of exprs) {
-        const exprId = sanitizeAssetId(normalizeExpression(expr).label);
+        const exprId = sanitizeAssetId(normalizeCanonical8Expression(expr).label);
+        if (seenExprIds.has(exprId)) continue;
+        seenExprIds.add(exprId);
         lines.push(`image ${id} ${exprId} = "images/char/${id}/${exprId}.png"`);
       }
     }

@@ -54,6 +54,16 @@ function backoffDelay(attempt: number, baseMs: number, capMs: number): number {
   return Math.floor(Math.random() * ceil);
 }
 
+/**
+ * Cooldown-floored equal-jitter backoff for 429 responses lacking Retry-After:
+ * guarantees >= 4s -> >= 8s -> >= 15s recovery before hammering a free-tier limit.
+ */
+function rateLimitBackoffDelay(attempt: number, baseMs = 4000, capMs = 30_000): number {
+  const ceil = Math.min(capMs, baseMs * Math.pow(2, attempt + 1));
+  const half = Math.floor(ceil / 2);
+  return half + Math.floor(Math.random() * half);
+}
+
 /** Extract retry-after-ms from an error message (ms form FIRST, then seconds). */
 function parseRetryAfterMs(err: unknown): number | undefined {
   if (!(err instanceof Error)) return undefined;
@@ -394,7 +404,7 @@ export class FetchLLMProvider implements LLMProvider {
         if (!isTransportError(err) || attempt === TRANSPORT_ATTEMPTS - 1) throw err;
         const why: OnWaitReason = rateLimited ? "429" : "transport";
         const retryAfter = parseRetryAfterMs(err);
-        const delay = retryAfter ?? backoffDelay(attempt, 2000, 30_000);
+        const delay = retryAfter ?? (rateLimited ? rateLimitBackoffDelay(attempt) : backoffDelay(attempt, 2000, 30_000));
         if (rateLimited) {
           // 429 cumulative budget: the delay that would overflow the budget
           // throws instead of sleeping (fail-fast, no partial extra sleep).

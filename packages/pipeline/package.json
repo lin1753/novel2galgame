@@ -3,9 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./stages/*": "./src/stages/*.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./stages/*": {
+      "types": "./dist/stages/*.d.ts",
+      "default": "./dist/stages/*.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
