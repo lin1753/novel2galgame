@@ -550,6 +550,10 @@ export async function slice2x2ExpressionSheet(
   const results: SlicedExpressionItem[] = [];
   for (let i = 0; i < 4; i++) {
     const expr = expressionOrder[i]!;
+    if (expr.startsWith("__pad_")) {
+      results.push({ expression: expr, filePath: "", occupancy: 0, valid: false });
+      continue;
+    }
     const [qx, qy] = coords[i]!;
     const destPath = path.join(outputDir, `${expr}.png`);
     const cropBuf = await sharp(buf)

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { User } from 'lucide-react'
 
 export interface StageCharacterState {
@@ -100,6 +100,7 @@ export function VNStageCanvas({
   const [bgError, setBgError] = useState(false)
   const [charImageError, setCharImageError] = useState<Record<string, boolean>>({})
   const [typedLen, setTypedLen] = useState(0)
+  const typewriterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const fullText = textDisplay?.text ?? ''
   const typewriterActive = typewriter && !compact && !fastForward && fullText.length > 0
@@ -110,26 +111,39 @@ export function VNStageCanvas({
   }, [bgId, projectId])
 
   useEffect(() => {
+    setCharImageError({})
+  }, [projectId, availableAssets])
+
+  useEffect(() => {
+    if (typewriterTimerRef.current) {
+      clearTimeout(typewriterTimerRef.current)
+      typewriterTimerRef.current = null
+    }
     if (!typewriterActive) {
       setTypedLen(fullText.length)
       return
     }
     setTypedLen(0)
-    let timer: ReturnType<typeof setTimeout> | null = null
     let pos = 0
 
     const tick = () => {
       pos++
       setTypedLen(pos)
-      if (pos >= fullText.length) return
+      if (pos >= fullText.length) {
+        typewriterTimerRef.current = null
+        return
+      }
       const tail = fullText.slice(Math.max(0, pos - 2), pos)
       const delay = tail === '……' || tail === '——' ? 250 : 24
-      timer = setTimeout(tick, delay)
+      typewriterTimerRef.current = setTimeout(tick, delay)
     }
 
-    timer = setTimeout(tick, 24)
+    typewriterTimerRef.current = setTimeout(tick, 24)
     return () => {
-      if (timer) clearTimeout(timer)
+      if (typewriterTimerRef.current) {
+        clearTimeout(typewriterTimerRef.current)
+        typewriterTimerRef.current = null
+      }
     }
   }, [fullText, typewriterActive])
 
@@ -137,6 +151,10 @@ export function VNStageCanvas({
 
   const handleContainerClick = () => {
     if (typewriterActive && typedLen < fullText.length) {
+      if (typewriterTimerRef.current) {
+        clearTimeout(typewriterTimerRef.current)
+        typewriterTimerRef.current = null
+      }
       setTypedLen(fullText.length)
       return
     }

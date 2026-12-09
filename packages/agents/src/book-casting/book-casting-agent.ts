@@ -10,7 +10,7 @@ import type {
 } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
-import { sanitizeForPrompt } from "../shared/normalize.js";
+import { sanitizeForPrompt, sanitizeMultilineBlock } from "../shared/normalize.js";
 import { applyIdiomDictionary, repairLiteralResidue } from "../visual-prompt/visual-prompt-agent.js";
 import {
   prescanNovelForCasting,
@@ -360,7 +360,7 @@ export async function runBookCastingAgent(
   for (let bIdx = 0; bIdx < excerptChunks.length; bIdx++) {
     const batchExcerpts = excerptChunks[bIdx]!;
     const excerptText = batchExcerpts
-      .map((e) => `### 第${e.chapterIndex + 1}章 ${sanitizeForPrompt(e.title)}\n${sanitizeForPrompt(e.excerpt)}`)
+      .map((e) => `### 第${e.chapterIndex + 1}章 ${sanitizeForPrompt(e.title)}\n${sanitizeMultilineBlock(e.excerpt)}`)
       .join("\n\n");
 
     const existingCharNames = mergedChars.map((c) => c.canonicalName).filter(Boolean).join("、");
@@ -369,7 +369,7 @@ export async function runBookCastingAgent(
 批次：${bIdx + 1}/${excerptChunks.length}
 ${existingCharNames ? `前批已建档角色（若为同人请直接复用并在 aliases 补充别名）：${existingCharNames}\n` : ""}
 === 全书零成本预统计摘要 ===
-${sanitizeForPrompt(prescan.statsSummary)}
+${sanitizeMultilineBlock(prescan.statsSummary)}
 
 === 关键章节抽样原文 ===
 ${excerptText}

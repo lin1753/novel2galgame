@@ -1,6 +1,16 @@
 import type { CharacterRef } from "@novel2gal/core";
 import { normalizeExpression } from "@novel2gal/agents";
 
+function escapeCharacterName(str: string): string {
+  return str
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r?\n/g, " ")
+    .replace(/%/g, "%%")
+    .replace(/\[/g, "[[")
+    .replace(/\{/g, "{{");
+}
+
 /** Generate Ren'Py characters.rpy content */
 export function generateCharacters(characters: CharacterRef[]): string {
   const lines: string[] = [];
@@ -13,7 +23,7 @@ export function generateCharacters(characters: CharacterRef[]): string {
 
   for (const char of characters) {
     const id = sanitizeId(char.characterId);
-    const name = char.canonicalName || char.characterId;
+    const name = escapeCharacterName(char.canonicalName || char.characterId);
     const color = charColor(char.characterId);
 
     lines.push(`define ${id} = Character("${name}", color="${color}", what_font="fonts/simhei.ttf")`);

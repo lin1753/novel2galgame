@@ -3,7 +3,7 @@ import { countPronounGender, normalizeGender } from "@novel2gal/core";
 import { schemas } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
-import { normalizeAttributionUnits, sanitizeForPrompt, stripLlmNulls } from "../shared/normalize.js";
+import { normalizeAttributionUnits, sanitizeForPrompt, sanitizeMultilineBlock, stripLlmNulls } from "../shared/normalize.js";
 import { loadPrompt } from "../prompt-loader.js";
 import { formatWorldBibleForPrompt } from "../book-casting/book-casting-agent.js";
 
@@ -222,7 +222,7 @@ export async function runAttributionAgent(
 章节ID: ${chapterId}
 分批处理进度: ${wIdx + 1} / ${windows.length}
 ${currentKnownCharacters.length ? `已知角色: ${currentKnownCharacters.map((c) => `${c.characterId}:${c.canonicalName}(${(c.aliases ?? []).join("/")})`).join(", ")}` : ""}
-${bibleKnowledgePrefix ? `\n[WorldBible/已知角色知识前缀]\n${sanitizeForPrompt(bibleKnowledgePrefix)}\n` : ""}
+${bibleKnowledgePrefix ? `\n[WorldBible/已知角色知识前缀]\n${sanitizeMultilineBlock(bibleKnowledgePrefix)}\n` : ""}
 
 叙事单元:
 ${unitsText}

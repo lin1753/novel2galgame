@@ -459,6 +459,9 @@ export function createAssetRoutes() {
   // GET /projects/:id/assets/image/:type/:path(*) - Serve asset image files
   router.get("/projects/:id/assets/image/:type/:path(*)", (req: Request, res: Response) => {
     const projectId = param(req, "id");
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectId)) {
+      return sendApiError(res, 400, "INVALID_PROJECT_ID", "Invalid project id");
+    }
     const { type, path: assetPath } = req.params;
     const filePath = path.join(
       config.dataDir,
@@ -530,6 +533,9 @@ export function createAssetRoutes() {
   // GET /projects/:id/assets/audio/:trackId - Serve project custom audio or bundled CC0 BGM
   router.get("/projects/:id/assets/audio/:trackId", (req: Request, res: Response) => {
     const projectId = param(req, "id");
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectId)) {
+      return sendApiError(res, 400, "INVALID_PROJECT_ID", "Invalid project id");
+    }
     const rawId = param(req, "trackId").replace(/\.wav$/i, "").toLowerCase();
     if (!VALID_BGM_TRACKS.has(rawId)) {
       return sendApiError(res, 404, "AUDIO_NOT_FOUND", `Unknown audio track: ${rawId}`);

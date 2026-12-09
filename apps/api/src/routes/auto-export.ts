@@ -64,6 +64,12 @@ export function createAutoExportRoutes(
     const parsed = parseBody(AutoExportBodySchema, req, res);
     if (!parsed) return;
 
+    for (const [tid, _q] of activeTasks) {
+      if (taskProject.get(tid) === projectId) {
+        return sendApiError(res, 409, "AUTO_EXPORT_ALREADY_RUNNING", "该项目已有全流程任务正在运行中", { taskId: tid });
+      }
+    }
+
     const slotDirector = createLLMProviderForSlot("textDirector");
     const resolvedTextModel = slotDirector?.model ?? resolveModelConfig("text").model;
     const model = parsed.model ?? project.config?.defaultTextModel ?? resolvedTextModel;
@@ -270,11 +276,12 @@ async function processAutoExport(
       });
     };
 
-    // Wait for all chapters
-    await queue.enqueue(queueChapters);
-
-    activeTasks.delete(taskId);
-    taskProject.delete(taskId);
+    try {
+      await queue.enqueue(queueChapters);
+    } finally {
+      activeTasks.delete(taskId);
+      taskProject.delete(taskId);
+    }
 
     // If cancelled by user, stop immediately without running export or asset generation
     if (queue.isCancelled) {

@@ -665,7 +665,7 @@ export async function runSceneStep(
           sceneMood: scene.summary?.mood ?? scene.summary?.moodHint,
           defaultTimeOfDay: scene.summary?.timeOfDay,
           previousBgmTrack: (input.previousBgmTrack as any) ?? undefined,
-          sceneTextHint: sceneUnits.map((u: any) => u.text ?? "").join(" ").slice(0, 600),
+          sceneTextHint: sceneUnits.map((u: any) => u.originalText ?? u.text ?? "").join(" ").slice(0, 600),
         });
         return compiled.script as any;
       },
@@ -778,7 +778,12 @@ export async function runSceneStep(
     const profiles = readCharacterProfiles(deps.dataDir, state.projectId) || {};
     for (const cp of (vp.characterPrompts ?? []) as any[]) {
       const cid = cp.characterId;
-      const prompt = cp.finalPrompt || cp.promptPack?.appearancePrompt || "";
+      const prompt =
+        cp.promptPack?.appearancePrompt ||
+        cp.promptPack?.basePrompt ||
+        (typeof cp.finalPrompt === "string"
+          ? cp.finalPrompt.replace(/\s*They have a [^.]*expression\.?/gi, "").trim()
+          : "");
       if (!cid || !prompt) continue;
       const existing = profiles[cid];
       const newlyLocked = !(existing?.baseline?.basePrompt || existing?.basePrompt);

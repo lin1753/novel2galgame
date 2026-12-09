@@ -12,15 +12,15 @@
     "schemaHash": "01252cec14123e2cef5af77c8475fba30fcb1a5427fbcb0cca0139f80082b731"
   },
   "vn_mapping": {
-    "stageVersion": 4,
+    "stageVersion": 5,
     "schemaHash": "5f60190310181f09eb641a56cd23cd7c14658f72aaaae90c7783cee204bdad1d"
   },
   "fidelity_review": {
-    "stageVersion": 2,
+    "stageVersion": 3,
     "schemaHash": "180d71b81b9c0d9ad224d6baf24166115a769c78eabf28de4c7a5f6aee4b039d"
   },
   "visual_prompt": {
-    "stageVersion": 3,
+    "stageVersion": 4,
     "schemaHash": "7b123fbc1aa484fdbd0c2f3606a5bb637628b9d06a914cc841ce2944725d0acc"
   }
 }

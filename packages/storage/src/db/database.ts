@@ -242,6 +242,7 @@ export function createDatabase(dataDir: string): Database.Database {
   const db = new Database(dbPath);
 
   db.pragma("journal_mode = WAL");
+  db.pragma("busy_timeout = 5000");
   db.pragma("foreign_keys = ON");
 
   db.exec(CREATE_TABLES);
@@ -302,10 +303,11 @@ export function createDatabase(dataDir: string): Database.Database {
       started_at TEXT NOT NULL,
       finished_at TEXT,
       error_message TEXT,
-      FOREIGN KEY (chapter_id) REFERENCES chapters(chapter_id)
+      FOREIGN KEY (chapter_id) REFERENCES chapters(chapter_id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_pipeline_runs_chapter ON pipeline_runs(chapter_id);
     CREATE INDEX IF NOT EXISTS idx_pipeline_runs_status ON pipeline_runs(status);
+    CREATE INDEX IF NOT EXISTS idx_tasks_chapter ON tasks(chapter_id);
   `);
 
   const row = db.prepare("SELECT value FROM schema_meta WHERE key = 'version'").get() as

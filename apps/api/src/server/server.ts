@@ -48,7 +48,7 @@ export function createServer(
     if (p === "/config/test-image" || p === "/config/test-video" || p === "/config/preflight") return 15 * 60_000;
     if (p.startsWith("/projects/") && (
       p.endsWith("/export/renpy") || p.endsWith("/export/generate-assets") ||
-      p.endsWith("/assets/generate") || p.endsWith("/assets/upload") ||
+      p.endsWith("/assets/generate") || p.endsWith("/assets/generate-character-set") || p.endsWith("/assets/upload") ||
       p.endsWith("/visual-prompt/run") || p.endsWith("/visual-prompt") ||
       p.endsWith("/consistency/run") || p.endsWith("/world-bible/run")
     )) return 15 * 60_000;
@@ -116,6 +116,14 @@ export function createServer(
     const status = (db_status as { integrity: string }).integrity === "corrupt" ? 503 : 200;
     healthCache = { at: Date.now(), body, status };
     res.status(status).json(body);
+  });
+
+  // Express 4 global error handler so uncaught sync/middleware errors return JSON cleanly
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("[API Unhandled Error]", err);
+    if (res.headersSent) return;
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: { code: "INTERNAL_ERROR", message } });
   });
 
   return app;

@@ -239,7 +239,7 @@ export function splitChapterDeterministically(
 
     // Pairwise quote scan using quote-pair stack
     const segments: Array<{ kind: "quote" | "text"; text: string; start: number; end: number }> = [];
-    const quotePairs: Record<string, string> = { "“": "”", "「": "」", "『": "』" };
+    const quotePairs: Record<string, string> = { "“": "”", "「": "」", "『": "』", '"': '"' };
     let idx = 0;
     let textStart = 0;
 
@@ -247,16 +247,16 @@ export function splitChapterDeterministically(
       const ch = line[idx]!;
       const closeChar = quotePairs[ch];
       if (closeChar) {
-        if (idx > textStart) {
-          segments.push({
-            kind: "text",
-            text: line.slice(textStart, idx),
-            start: lineStart + textStart,
-            end: lineStart + idx,
-          });
-        }
         const closeIdx = line.indexOf(closeChar, idx + 1);
         if (closeIdx !== -1) {
+          if (idx > textStart) {
+            segments.push({
+              kind: "text",
+              text: line.slice(textStart, idx),
+              start: lineStart + textStart,
+              end: lineStart + idx,
+            });
+          }
           segments.push({
             kind: "quote",
             text: line.slice(idx, closeIdx + 1),

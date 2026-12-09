@@ -218,12 +218,18 @@ export function DirectorStudioPage() {
   )
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      sceneService.updateScript(projectId!, selectedSceneId!, {
+    mutationFn: () => {
+      const normalizedSteps = steps.map((s: any) =>
+        Array.isArray(s?.sourceUnitIds)
+          ? { ...s, sourceUnitIds: s.sourceUnitIds.map((id: unknown) => String(id)) }
+          : s,
+      )
+      return sceneService.updateScript(projectId!, selectedSceneId!, {
         ...script,
         sceneId: selectedSceneId!,
-        steps,
-      } as VNScript),
+        steps: normalizedSteps,
+      } as VNScript)
+    },
     onSuccess: () => {
       setIsDirty(false)
       qc.invalidateQueries({ queryKey: queryKeys.script(projectId, selectedSceneId) })
@@ -477,8 +483,9 @@ export function DirectorStudioPage() {
                 <p className="text-muted-foreground text-center py-6">暂无原文解析单元</p>
               )}
               {narrativeResult?.units.map((u) => {
-                const activeIds: string[] = (steps[selectedIndex] as any)?.sourceUnitIds ?? []
-                const isHit = activeIds.includes(u.unitId)
+                const rawIds: unknown[] = (steps[selectedIndex] as any)?.sourceUnitIds ?? []
+                const activeIds = rawIds.map((id) => String(id))
+                const isHit = activeIds.includes(u.unitId) || activeIds.includes(String(u.order))
                 return (
                   <div
                     key={u.unitId}
@@ -533,23 +540,30 @@ export function DirectorStudioPage() {
               {diagTab === 'fidelity' && (
                 <div className="space-y-2">
                   {fidelityReport ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
-                        <div className="text-[10px] text-muted-foreground">对白保留率</div>
-                        <div className="text-sm font-semibold text-deep-purple">
-                          {typeof (fidelityReport as any).dialogueRetention === 'number'
-                            ? `${Math.round((fidelityReport as any).dialogueRetention * 100)}%`
-                            : '已校验'}
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
+                          <div className="text-[10px] text-muted-foreground">忠实度审核状态</div>
+                          <div className={`text-sm font-semibold ${fidelityReport.passed ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {fidelityReport.passed ? '通过' : '未通过'}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
+                          <div className="text-[10px] text-muted-foreground">最高严重度 / 问题数</div>
+                          <div className="text-sm font-semibold text-deep-purple">
+                            {fidelityReport.severity} / {fidelityReport.issues?.length ?? 0} 项
+                          </div>
                         </div>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
-                        <div className="text-[10px] text-muted-foreground">新增文本比例</div>
-                        <div className="text-sm font-semibold text-deep-purple">
-                          {typeof (fidelityReport as any).addedTextRatio === 'number'
-                            ? `${Math.round((fidelityReport as any).addedTextRatio * 100)}%`
-                            : '已校验'}
-                        </div>
-                      </div>
+                      {fidelityReport.issues && fidelityReport.issues.length > 0 && (
+                        <ul className="space-y-1 text-[11px]">
+                          {fidelityReport.issues.slice(0, 6).map((iss, idx) => (
+                            <li key={idx} className="p-2 rounded-lg bg-rose-50/70 border border-rose-200 text-rose-900">
+                              <span className="font-semibold">[{iss.severity}]</span> {iss.message}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   ) : (
                     <p className="text-muted-foreground">当前场景暂无忠实度报告</p>

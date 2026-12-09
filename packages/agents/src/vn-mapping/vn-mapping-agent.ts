@@ -1,7 +1,7 @@
 import type { VNScript, VNStep, Scene, AttributedNarrativeUnit, CharacterRef, WorldBible, TimeOfDay } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
-import { normalizeVNSteps, sanitizeForPrompt } from "../shared/normalize.js";
+import { normalizeVNSteps, sanitizeForPrompt, sanitizeMultilineBlock } from "../shared/normalize.js";
 import { loadPrompt } from "../prompt-loader.js";
 
 export interface VNMappingInput {
@@ -152,8 +152,8 @@ export async function runVNMappingAgent(
 场景摘要: ${scene.summary?.shortSummary ?? "无"}
 场景地点: ${scene.summary?.locationHint ?? "未知"}${(scene.summary as any)?.locationId ? ` (locationId=${(scene.summary as any).locationId}, timeOfDay=${(scene.summary as any).timeOfDay ?? "day"})` : ""}
 ${unitBatches.length > 1 ? `[长场次分段 ${bIdx + 1}/${unitBatches.length}]${stageStateNote}` : ""}
-${charRoster ? `\n[角色与路人分级表 (cameo 禁止 show/hide)]\n${sanitizeForPrompt(charRoster)}` : ""}
-${locationsTable ? `\n[标准地点 ID 表]\n${sanitizeForPrompt(locationsTable)}` : ""}
+${charRoster ? `\n[角色与路人分级表 (cameo 禁止 show/hide)]\n${sanitizeMultilineBlock(charRoster)}` : ""}
+${locationsTable ? `\n[标准地点 ID 表]\n${sanitizeMultilineBlock(locationsTable)}` : ""}
 ${input.repairContext ? `\n[REPAIR MODE] 上一次审核未通过，请修复以下问题:\n${input.repairContext}\n` : ""}
 叙事单元:
 ${unitsText}

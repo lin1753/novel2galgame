@@ -9,7 +9,7 @@ export interface PlayerState {
   totalSteps: number;
   autoPlay: boolean;
   autoPlayDelay: number;
-  charactersOnScreen: Map<string, { expression?: string; position?: string; shotType?: string; emphasis?: string; enterEffect?: string }>;
+  charactersOnScreen: Map<string, { expression?: string; position?: string; shotType?: string; scale?: number; emphasis?: string; enterEffect?: string }>;
   currentBackground: { id: string; label?: string; timeOfDay?: string; atmosphere?: string } | null;
   currentBgm: string | null;
   currentCameraEffect: string | null;

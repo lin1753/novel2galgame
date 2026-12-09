@@ -8,7 +8,7 @@ import type {
 } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
-import { sanitizeForPrompt } from "../shared/normalize.js";
+import { sanitizeForPrompt, sanitizeMultilineBlock } from "../shared/normalize.js";
 import { loadPrompt } from "../prompt-loader.js";
 
 export interface SegmentationInput {
@@ -123,7 +123,7 @@ export async function runSceneSegmentationAgent(
 
 章节ID: ${chapterId}
 窗口进度: ${wIdx + 1} / ${windows.length} (单元总数=${chunkUnits.length}，索引范围 0..${chunkUnits.length - 1})
-${locationsSummary ? `[WorldBible 标准地点母表]\n${sanitizeForPrompt(locationsSummary)}\n` : ""}
+${locationsSummary ? `[WorldBible 标准地点母表]\n${sanitizeMultilineBlock(locationsSummary)}\n` : ""}
 叙事单元序列:
 ${unitsText}
 

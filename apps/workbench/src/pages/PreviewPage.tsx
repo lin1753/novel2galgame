@@ -91,6 +91,7 @@ export function PreviewPage() {
 
   const controllerRef = useRef<PlayerController | null>(null)
   const autoPlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const theaterContainerRef = useRef<HTMLDivElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -183,8 +184,26 @@ export function PreviewPage() {
     el.play().catch(() => {})
   }, [bgmTrack, isMuted, projectId])
 
+  const clearAutoPlay = useCallback(() => {
+    if (autoPlayTimerRef.current) {
+      clearTimeout(autoPlayTimerRef.current)
+      autoPlayTimerRef.current = null
+    }
+  }, [])
+
+  const clearCameraTimer = useCallback(() => {
+    if (cameraTimerRef.current) {
+      clearTimeout(cameraTimerRef.current)
+      cameraTimerRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     if (scriptData) {
+      clearAutoPlay()
+      clearCameraTimer()
+      setIsSkipping(false)
+      setIsAutoPlay(false)
       const ctrl = new PlayerController(scriptData)
       controllerRef.current = ctrl
       setBacklog([])
@@ -193,14 +212,7 @@ export function PreviewPage() {
       setCurrentAction(null)
       syncFromState(ctrl)
     }
-  }, [scriptData])
-
-  const clearAutoPlay = useCallback(() => {
-    if (autoPlayTimerRef.current) {
-      clearTimeout(autoPlayTimerRef.current)
-      autoPlayTimerRef.current = null
-    }
-  }, [])
+  }, [scriptData, clearAutoPlay, clearCameraTimer])
 
   const doAdvance = useCallback(() => {
     const ctrl = controllerRef.current
@@ -221,6 +233,7 @@ export function PreviewPage() {
     syncFromState(ctrl, speakerId)
 
     if (action?.type === 'transition' && action.cameraEffect) {
+      clearCameraTimer()
       if (action.cameraEffect === 'reset' || action.cameraEffect === 'none') {
         setCameraEffect(null)
       } else {
@@ -230,7 +243,10 @@ export function PreviewPage() {
           action.cameraEffect === 'shake_heavy' ||
           action.cameraEffect === 'flash_white'
         ) {
-          setTimeout(() => setCameraEffect(null), 700)
+          cameraTimerRef.current = setTimeout(() => {
+            cameraTimerRef.current = null
+            setCameraEffect(null)
+          }, 700)
         }
       }
     }
@@ -239,7 +255,7 @@ export function PreviewPage() {
       const delay = autoWait ? (action.type === 'wait' ? action.durationMs : 800) : st.autoPlayDelay
       autoPlayTimerRef.current = setTimeout(() => doAdvance(), delay)
     }
-  }, [])
+  }, [clearCameraTimer])
 
   const handleNext = useCallback(() => {
     clearAutoPlay()
@@ -252,9 +268,17 @@ export function PreviewPage() {
     setIsSkipping(false)
     const ctrl = controllerRef.current
     if (!ctrl) return
+    const prevDisplay = actionToDisplay(ctrl.getState().lastAction)
     const action = ctrl.goBack()
     setCurrentAction(action)
-    syncFromState(ctrl)
+    const speakerId =
+      action?.type === 'showDialogue' || action?.type === 'showThought'
+        ? action.characterId
+        : undefined
+    syncFromState(ctrl, speakerId)
+    if (prevDisplay) {
+      setBacklog((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev))
+    }
   }, [clearAutoPlay])
 
   const handleToggleAutoPlay = useCallback(() => {
@@ -291,7 +315,14 @@ export function PreviewPage() {
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
+      if (backlogOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          setBacklogOpen(false)
+        }
+        return
+      }
       if (e.key === 'h' || e.key === 'H') {
         setHideUI((v) => !v)
       } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
@@ -304,9 +335,12 @@ export function PreviewPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleNext, handleBack])
+  }, [handleNext, handleBack, backlogOpen])
 
-  useEffect(() => () => clearAutoPlay(), [clearAutoPlay])
+  useEffect(() => () => {
+    clearAutoPlay()
+    clearCameraTimer()
+  }, [clearAutoPlay, clearCameraTimer])
 
   const toggleFullscreen = () => {
     const el = theaterContainerRef.current
@@ -456,6 +490,8 @@ export function PreviewPage() {
           <button
             onClick={() => {
               clearAutoPlay()
+              controllerRef.current?.setAutoPlay(false)
+              setIsAutoPlay(false)
               setIsSkipping((s) => !s)
             }}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer ${

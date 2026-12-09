@@ -216,13 +216,13 @@ export class ProviderImageProducer implements AssetProducer {
       const paddedKeys: [string, string, string, string] = [
         batch[0]!.key,
         batch[1]!.key,
-        batch[2]?.key ?? batch[0]!.key,
-        batch[3]?.key ?? batch[1]!.key,
+        batch[2]?.key ?? "__pad_2",
+        batch[3]?.key ?? "__pad_3",
       ];
       const basePrompt = this.buildPrompt({ ...input.baseEntry, type: "character", expression: "neutral" });
       const sheetPrompt =
         `2x2 grid character expression sheet of the exact same 2D Japanese anime character, four equal quadrants separated cleanly with wide pure solid white margins, ` +
-        `top-left=${paddedKeys[0]}, top-right=${paddedKeys[1]}, bottom-left=${paddedKeys[2]}, bottom-right=${paddedKeys[3]}. ` +
+        `top-left=${paddedKeys[0]}, top-right=${paddedKeys[1]}, bottom-left=${paddedKeys[2] === "__pad_2" ? batch[0]!.key : paddedKeys[2]}, bottom-right=${paddedKeys[3] === "__pad_3" ? batch[1]!.key : paddedKeys[3]}. ` +
         `Identical face, hair, outfit, thigh-up standing framing across all 4 panels, strictly 2D hand-drawn anime cel-shaded style, clean ink lineart, NOT photorealistic, NOT a photograph. ${basePrompt}`;
 
       const sheetTmpDir = path.join(outputDir, `.tmp_sheet_${input.characterId}_${offset}`);

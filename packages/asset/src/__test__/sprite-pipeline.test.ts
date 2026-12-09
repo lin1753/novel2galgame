@@ -368,4 +368,40 @@ describe("Dual-track sprite transparency, 960x960 normalizer & compositing (Phas
     fs.writeFileSync(scenicPath, await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer());
     expect(await isUniformStudioBackdrop(scenicPath)).toBe(false);
   });
+
+  it("slice2x2ExpressionSheet uses unique padding slots so 2-expression batches do not overwrite earlier quadrants", async () => {
+    const dir = makeTmpDir();
+    // Create a 200x200 2x2 sheet where top-left (happy) has dark silhouette, bottom-left (__pad_2) is blank white
+    const sheetPath = path.join(dir, "sheet_2expr.png");
+    const raw = Buffer.alloc(200 * 200 * 4, 255);
+    for (let y = 15; y < 85; y++) {
+      for (let x = 25; x < 75; x++) {
+        const o = (y * 200 + x) * 4;
+        raw[o] = 60;
+        raw[o + 1] = 80;
+        raw[o + 2] = 160;
+      }
+    }
+    for (let y = 15; y < 85; y++) {
+      for (let x = 125; x < 175; x++) {
+        const o = (y * 200 + x) * 4;
+        raw[o] = 180;
+        raw[o + 1] = 70;
+        raw[o + 2] = 90;
+      }
+    }
+    fs.writeFileSync(sheetPath, await sharp(raw, { raw: { width: 200, height: 200, channels: 4 } }).png().toBuffer());
+
+    const outDir = path.join(dir, "slices");
+    fs.mkdirSync(outDir, { recursive: true });
+    const res = await slice2x2ExpressionSheet(sheetPath, ["happy", "sad", "__pad_2", "__pad_3"], outDir);
+    expect(res[0]!.expression).toBe("happy");
+    expect(res[0]!.valid).toBe(true);
+    expect(res[1]!.expression).toBe("sad");
+    expect(res[1]!.valid).toBe(true);
+    expect(res[2]!.valid).toBe(false);
+    expect(res[3]!.valid).toBe(false);
+    expect(fs.existsSync(path.join(outDir, "happy.png"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "__pad_2.png"))).toBe(false);
+  });
 });

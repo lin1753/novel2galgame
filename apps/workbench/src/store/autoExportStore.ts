@@ -6,6 +6,7 @@
 interface SSEProgressEvent {
   status: string
   stage: string
+  projectId?: string
   chapterId?: string
   chapterIndex?: number
   sceneId?: string
@@ -27,7 +28,7 @@ export interface ChapterProgress {
   chapterId: string
   chapterIndex: number
   stage: string
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'retry_scheduled'
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'retry_scheduled' | 'waiting_review'
   message?: string
   attempt?: number
   sceneId?: string
@@ -85,6 +86,7 @@ class AutoExportStore {
     try {
       const event = JSON.parse(e.data) as SSEProgressEvent
       if (event.status === 'connected') return
+      if (event.projectId && this.state.projectId && event.projectId !== this.state.projectId) return
 
       const chapterId = event.chapterId as string | undefined
       const msg = chapterId
@@ -119,12 +121,16 @@ class AutoExportStore {
           })
         }
         const logs = [...prev.logs, msg].slice(-200)
-        const isComplete = event.stage === 'complete' || event.stage === 'cancelled'
+        const isComplete = !chapterId && (event.stage === 'complete' || event.stage === 'cancelled')
         const hasActive = Array.from(chapters.values()).some(
           (c) => c.status === 'running' || c.status === 'queued' || c.status === 'retry_scheduled',
         )
         const isTerminalChapterEvent = Boolean(
-          chapterId && (event.status === 'completed' || event.status === 'failed' || event.status === 'cancelled'),
+          chapterId &&
+            (event.status === 'completed' ||
+              event.status === 'failed' ||
+              event.status === 'cancelled' ||
+              event.status === 'waiting_review'),
         )
         const running = isComplete
           ? false
@@ -155,8 +161,10 @@ class AutoExportStore {
       const res = await fetch(`/api/projects/${projectId}/auto-export/status`)
       if (!res.ok) return
       const data = await res.json()
+      if (this.state.projectId && this.state.projectId !== projectId) return
       if (data.running) {
         this.update((prev) => {
+          if (prev.projectId && prev.projectId !== projectId) return prev
           const chapters = new Map(prev.chapters)
           const logs = prev.logs.length === 0 ? ['Restored active task state'] : prev.logs
           if (data.snapshot) {
@@ -194,24 +202,29 @@ class AutoExportStore {
           }
           return { running: true, taskId: data.taskId, logs, chapters }
         })
+      } else {
+        this.update((prev) => (prev.projectId === projectId && prev.running ? { running: false } : prev))
       }
     } catch {}
   }
 
   watchProgress(projectId: string) {
     if (this.eventSource) {
-      if (this.eventSource.url.includes(projectId)) return
+      if (this.eventSource.url.includes(projectId) && this.eventSource.readyState !== EventSource.CLOSED) {
+        return
+      }
       this.eventSource.close()
     }
     this.update((prev) =>
       prev.projectId !== projectId
-        ? { projectId, running: false, chapters: new Map(), exportOutput: undefined }
+        ? { projectId, running: false, taskId: undefined, logs: [], chapters: new Map(), exportOutput: undefined }
         : { projectId },
     )
 
     const es = new EventSource(`/api/projects/${projectId}/progress`)
     this.eventSource = es
     es.onmessage = (e) => this.handleSSEMessage(e)
+    es.onopen = () => this.syncStatus(projectId)
     es.onerror = () => {}
 
     this.syncStatus(projectId)

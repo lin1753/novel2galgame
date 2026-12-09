@@ -31,7 +31,7 @@ export interface QueueChapter {
 
 // NOTE: this is the queue's internal lifecycle state, NOT @novel2gal/core's
 // ChapterStatus (DB chapter status). "retry_scheduled" only ever lives here.
-export type QueueChapterStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "retry_scheduled";
+export type QueueChapterStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "retry_scheduled" | "waiting_review";
 
 export interface ChapterProgressEvent {
   projectId: string;
@@ -159,6 +159,7 @@ export class PipelineTaskQueue {
   // early (which would trigger export while a retry is still in flight, then
   // resurrect the chapter as a zombie after completion).
   private retryWaiting = new Set<string>();
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // Callbacks
   public onProgress: ((event: ChapterProgressEvent) => void) | null = null;
@@ -225,6 +226,11 @@ export class PipelineTaskQueue {
     // will re-enter via pending — marking it cancelled here stops the retry
     // timer from resurrecting it.
     if (this.results.get(chapterId) === "retry_scheduled") {
+      const timer = this.retryTimers.get(chapterId);
+      if (timer) {
+        clearTimeout(timer);
+        this.retryTimers.delete(chapterId);
+      }
       this.results.set(chapterId, "cancelled");
       this.retryWaiting.delete(chapterId);
       const idx = this.pending.findIndex((c) => c.chapterId === chapterId);
@@ -297,6 +303,11 @@ export class PipelineTaskQueue {
     // Chapters already inside the retry delay window are NOT in pending; mark
     // them cancelled too so their timers stand down instead of resurrecting.
     for (const chapterId of Array.from(this.retryWaiting)) {
+      const timer = this.retryTimers.get(chapterId);
+      if (timer) {
+        clearTimeout(timer);
+        this.retryTimers.delete(chapterId);
+      }
       if (this.results.get(chapterId) === "retry_scheduled") {
         this.results.set(chapterId, "cancelled");
         this.retryWaiting.delete(chapterId);
@@ -323,7 +334,7 @@ export class PipelineTaskQueue {
 
   /** Get current status summary */
   getStatus() {
-    let queued = 0, running = 0, completed = 0, failed = 0, cancelled = 0;
+    let queued = 0, running = 0, completed = 0, failed = 0, cancelled = 0, waitingReview = 0;
     for (const ch of this.pending) {
       const s = this.results.get(ch.chapterId);
       if (s === "cancelled") cancelled++;
@@ -350,13 +361,18 @@ export class PipelineTaskQueue {
       if (this.pending.some((c) => c.chapterId === id)) continue;
       if (this.retryWaiting.has(id)) continue;
       if (s === "completed") completed++;
+      else if (s === "waiting_review") waitingReview++;
       else if (s === "failed") failed++;
       else if (s === "cancelled") cancelled++;
       // "retry_scheduled" with no pending/active/retryWaiting entry is transient
       // (timer fired but _drain hasn't run yet) — count as running, never drop it.
       else if (s === "retry_scheduled") running++;
     }
-    return { queued, running, completed, failed, cancelled, total: queued + running + completed + failed + cancelled };
+    return { queued, running, completed, failed, cancelled, waitingReview, total: queued + running + completed + failed + cancelled + waitingReview };
+  }
+
+  getChapterStatus(chapterId: string): QueueChapterStatus | undefined {
+    return this.results.get(chapterId);
   }
 
   /** Get all results for export triggering */
@@ -740,6 +756,19 @@ export class PipelineTaskQueue {
         // Evidence only ever exists after a failure; on success it is dead
         // weight holding raw novel text.
         this._cleanupChapterEvidence(chapter.chapterId);
+        if (outcome === "waiting_review") {
+          this.results.set(chapter.chapterId, "waiting_review");
+          captureResult(result);
+          this._emit({
+            chapterId: chapter.chapterId,
+            chapterIndex: chapter.index,
+            status: "waiting_review",
+            stage: "waiting_review",
+            message: "Paused for character merge review",
+            attempt,
+          });
+          return;
+        }
         this.results.set(chapter.chapterId, "completed");
         // Update chapter status in database
         try {
@@ -825,19 +854,21 @@ export class PipelineTaskQueue {
           retryScheduled = true;
           this.retryWaiting.add(chapter.chapterId);
           const retryTimer = setTimeout(() => {
+            this.retryTimers.delete(chapter.chapterId);
             this.retryWaiting.delete(chapter.chapterId);
             // Retry window elapsed: drop the marker (cancel() may have replaced
             // it with "cancelled" meanwhile — only clear our own marker).
             if (this.results.get(chapter.chapterId) === "retry_scheduled") {
               this.results.delete(chapter.chapterId);
             }
-            // Re-check cancellation: cancel()/cancelAll() during the delay must win.
-            if (this.isCancelled || this.results.get(chapter.chapterId) === "cancelled") { this._checkDone(); return; }
+            // Re-check cancellation or stopTriggered: cancel()/stop during the delay must win.
+            if (this.isCancelled || this.stopTriggered || this.results.get(chapter.chapterId) === "cancelled") { this._checkDone(); return; }
             // Re-enter through _startChapter so a server restart between attempts
             // still picks up the persisted attempt counter correctly.
             this.pending.unshift({ ...chapter });
             this._drain();
           }, this.retryDelayMs);
+          this.retryTimers.set(chapter.chapterId, retryTimer);
           // NOTE: intentionally NOT unref'd — the retry is part of the queue's
           // lifecycle. _checkDone gates on retryWaiting, so the queue stays
           // alive until the retry fires or is cancelled.
@@ -903,6 +934,11 @@ export class PipelineTaskQueue {
         // resurrect it after the run was declared over.
         if (this.stopTriggered) {
           for (const cid of Array.from(this.retryWaiting)) {
+            const timer = this.retryTimers.get(cid);
+            if (timer) {
+              clearTimeout(timer);
+              this.retryTimers.delete(cid);
+            }
             this.retryWaiting.delete(cid);
             if (this.results.get(cid) === "retry_scheduled") {
               this.results.delete(cid);

@@ -437,17 +437,24 @@ export class RenPyBuilder implements GameBuilder {
         }
       }
 
-      // 7. Copy Chinese font for text rendering
+      // 7. Copy Chinese font for text rendering & keep rpy font paths aligned with actual extension (.ttf vs .ttc)
       const fontDir = path.join(gameDir, "fonts");
       fs.mkdirSync(fontDir, { recursive: true });
       const fontCandidates = ["C:/Windows/Fonts/simhei.ttf", "C:/Windows/Fonts/msyh.ttc"];
+      let copiedFontExt = ".ttf";
       for (const src of fontCandidates) {
         if (fs.existsSync(src)) {
           const ext = path.extname(src);
+          copiedFontExt = ext;
           fs.copyFileSync(src, path.join(fontDir, `simhei${ext}`));
           generatedFiles.push(path.join(fontDir, `simhei${ext}`));
           break;
         }
+      }
+      if (copiedFontExt !== ".ttf") {
+        const guiPath = path.join(gameDir, "gui.rpy");
+        fs.writeFileSync(guiPath, fs.readFileSync(guiPath, "utf-8").replace(/fonts\/simhei\.ttf/g, `fonts/simhei${copiedFontExt}`), "utf-8");
+        fs.writeFileSync(charPath, fs.readFileSync(charPath, "utf-8").replace(/fonts\/simhei\.ttf/g, `fonts/simhei${copiedFontExt}`), "utf-8");
       }
 
       // 8. Generate README

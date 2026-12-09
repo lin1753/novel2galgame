@@ -16,19 +16,12 @@ export class Semaphore {
     }
     return new Promise<void>((resolve, reject) => {
       this.queue.push({ resolve, reject });
-    }).then(
-      () => {
-        this.active++;
-      },
-      (err) => {
-        throw err;
-      },
-    );
+    });
   }
 
   /**
    * Abort-aware acquire: a queued waiter rejects with AbortError when the
-   * signal fires without leaking a semaphore slot.
+   * signal fires without leaking a semaphore slot or abort listener.
    */
   async acquireWithSignal(signal?: AbortSignal): Promise<void> {
     if (!signal) return this.acquire();
@@ -46,13 +39,19 @@ export class Semaphore {
       this.queue.push({ resolve, reject, signal, onAbort });
       signal.addEventListener("abort", onAbort, { once: true });
     });
-    this.active++;
   }
 
   release(): void {
-    this.active--;
     const next = this.queue.shift();
-    if (next) next.resolve();
+    if (next) {
+      if (next.signal && next.onAbort) {
+        next.signal.removeEventListener("abort", next.onAbort);
+      }
+      // Hand the active slot atomically to the next queued waiter so concurrent callers cannot exceed `limit`.
+      next.resolve();
+      return;
+    }
+    if (this.active > 0) this.active--;
   }
 
   get inFlight(): number {

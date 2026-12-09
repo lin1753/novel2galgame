@@ -123,17 +123,37 @@ export function normalizeVNSteps(raw: unknown[], charMap?: Record<string, string
   });
 }
 
+function replaceAsciiDoubleQuotesPaired(input: string): string {
+  let open = true;
+  return input.replace(/"/g, () => {
+    const q = open ? "\u201c" : "\u201d";
+    open = !open;
+    return q;
+  });
+}
+
 /**
- * Sanitizes raw text to prevent LLMs from outputting unescaped quotes 
+ * Sanitizes raw text to prevent LLMs from outputting unescaped quotes
  * or control characters that break JSON parsing when they regurgitate the text.
  * Note: Only use for dynamic content injected into prompts, not for the system prompt itself.
  */
 export function sanitizeForPrompt(text: string | null | undefined): string {
   if (!text) return "";
-  return text
-    .replace(/"/g, "\u201c")   // ASCII Double quote -> Chinese Left Quote (JSON safe)
+  return replaceAsciiDoubleQuotesPaired(text)
     .replace(/'/g, "\u2018")   // ASCII Single quote -> Chinese Left Single Quote
     .replace(/\\/g, "\\\\")    // Escape backslashes
     .replace(/\r?\n/g, " ")    // Newlines -> Space
     .replace(/\t/g, " ");      // Tab -> Space
+}
+
+/**
+ * Multi-line variant of `sanitizeForPrompt` for structured prompt tables and novel excerpts:
+ * preserves `\n` line breaks while safely neutralizing ASCII quotes, backslashes, and control chars.
+ */
+export function sanitizeMultilineBlock(text: string | null | undefined): string {
+  if (!text) return "";
+  return replaceAsciiDoubleQuotesPaired(text.replace(/\r\n?/g, "\n"))
+    .replace(/\\/g, "\\\\")
+    .replace(/\t/g, " ")
+    .replace(/[\x00-\x09\x0B-\x1F\x7F]/g, "");
 }

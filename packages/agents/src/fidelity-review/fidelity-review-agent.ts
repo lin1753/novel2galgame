@@ -65,14 +65,24 @@ export async function runFidelityReviewAgent(
 
   const scriptText = vnScript.steps
     .map((s) => {
-      if ("text" in s) return `[${s.order}](${s.type}) ${sanitizeForPrompt((s as { text: string }).text)}`;
+      if ("text" in s) {
+        const speaker = (s as any).displayName ?? (s as any).characterName ?? (s as any).characterId;
+        const who = speaker ? `[${speaker}] ` : "";
+        return `[${s.order}](${s.type}) ${who}${sanitizeForPrompt((s as { text: string }).text)}`;
+      }
       if ("backgroundLabel" in s) return `[${s.order}](${s.type}) ${(s as { backgroundLabel?: string }).backgroundLabel ?? ""}`;
+      if ("characterId" in s && (s as any).characterId) return `[${s.order}](${s.type}) [${(s as any).characterId}]`;
       return `[${s.order}](${s.type})`;
     })
     .join("\n");
 
   const originalText = originalUnits
-    .map((u) => `[${u.order}](${u.type}) ${sanitizeForPrompt(u.originalText)}`)
+    .map((u) => {
+      const attr = (u as any).attribution;
+      const who = attr?.speakerId ?? attr?.actorId ?? attr?.thinkerId;
+      const whoTag = who ? `[${who}] ` : "";
+      return `[${u.order}](${u.type}) ${whoTag}${sanitizeForPrompt(u.originalText)}`;
+    })
     .join("\n");
 
   const userPrompt = `请审核以下 VN 脚本的忠实度。
@@ -113,6 +123,7 @@ ${scriptText}
       },
     };
   } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw err;
     return {
       success: false,
       failureLevel: "recoverable",

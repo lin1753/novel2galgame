@@ -75,6 +75,7 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
     const ctrl = new PlayerController(script)
     const clampedIdx = Math.max(0, Math.min(currentIndex, steps.length - 1))
     ctrl.goToStep(clampedIdx)
+    ctrl.advance()
     const state = ctrl.getState()
 
     if (state.currentBackground) {
@@ -90,10 +91,6 @@ export function ScenePreview({ projectId, steps, currentIndex }: ScenePreviewPro
     }
 
     const activeStep = steps[clampedIdx] as any
-    if (activeStep?.type === 'bg') {
-      setTimeOfDay(activeStep.timeOfDay ?? null)
-      setAtmosphere(activeStep.atmosphere ?? null)
-    }
 
     const speakerId =
       activeStep?.type === 'say' || activeStep?.type === 'thought' || activeStep?.type === 'action'

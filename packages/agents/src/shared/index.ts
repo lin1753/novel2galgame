@@ -1,5 +1,5 @@
 export { type AgentFailureLevel, type AgentResult, type AgentContext } from "./agent-types.js";
-export { normalizeAttributionUnits, normalizeVNSteps, stripLlmNulls } from "./normalize.js";
+export { normalizeAttributionUnits, normalizeVNSteps, stripLlmNulls, sanitizeForPrompt, sanitizeMultilineBlock } from "./normalize.js";
 export { EXPRESSION_MAP, CANONICAL_EXPRESSIONS, normalizeExpression } from "./expression-map.js";
 export {
   splitChapterDeterministically,

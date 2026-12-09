@@ -11,7 +11,7 @@ import type {
 } from "@novel2gal/core";
 import type { LLMProvider } from "@novel2gal/providers";
 import type { AgentResult } from "../shared/agent-types.js";
-import { sanitizeForPrompt } from "../shared/normalize.js";
+import { sanitizeForPrompt, sanitizeMultilineBlock } from "../shared/normalize.js";
 import { loadPrompt } from "../prompt-loader.js";
 import { normalizeGender } from "@novel2gal/core";
 
@@ -32,6 +32,8 @@ const SPRITE_STYLE_BASE =
 
 const STYLE_TEMPLATES: Record<string, string> = {
   "modern-2d-galgame": `${SPRITE_STYLE_BASE} vibrant modern Japanese romance visual novel style, pure solid white background.`,
+  "school-2d-galgame": `${SPRITE_STYLE_BASE} luminous Japanese school romance visual novel art style, clean crisp colors, pure solid white background.`,
+  "ancient-2d-galgame": `${SPRITE_STYLE_BASE} refined historical Chinese Hanfu visual novel illustration, elegant fabric details, pure solid white background.`,
   "urban-romance": `${SPRITE_STYLE_BASE} stylish modern urban romance visual novel illustration, pure solid white background.`,
   "modern-workplace": `${SPRITE_STYLE_BASE} refined contemporary workplace drama anime illustration, pure solid white background.`,
   "modern-romance": `${SPRITE_STYLE_BASE} modern Japanese galgame character art, pure solid white background.`,
@@ -440,8 +442,8 @@ function buildUserPrompt(input: VisualPromptInput): string {
       return `- ${c.characterId}: ${c.canonicalName}${genderTag}${bibleSpec}`;
     })
     .filter(Boolean)
-    .join("\\n");
-  const unitsText = units.map(u => `[${u.unitId}] ${sanitizeForPrompt(u.originalText)}`).join("\\n");
+    .join("\n");
+  const unitsText = units.map(u => `[${u.unitId}] ${sanitizeForPrompt(u.originalText)}`).join("\n");
   const whitelistLine = buildIdiomWhitelistLine([unitsText, characterKnowledge ?? ""]);
 
   const sceneLocId = (scene.summary as any)?.locationId as string | undefined;
@@ -458,8 +460,8 @@ Location Hint: ${scene.summary?.locationHint ?? "Unknown"}
 Time Hint: ${sceneTime} (${scene.summary?.timeHint ?? "Unknown"})
 Mood Hint: ${scene.summary?.moodHint ?? "Unknown"}
 
-${bibleLocBlock}${sceneKnowledge ? `[PREVIOUS SCENE CONTEXT]: Reuse core architectural layout:\n${sanitizeForPrompt(sceneKnowledge)}\n` : ""}
-${characterKnowledge ? `[CHARACTER BASELINE (CRITICAL)]: Reuse appearance descriptions:\n${sanitizeForPrompt(characterKnowledge)}\n` : ""}
+${bibleLocBlock}${sceneKnowledge ? `[PREVIOUS SCENE CONTEXT]: Reuse core architectural layout:\n${sanitizeMultilineBlock(sceneKnowledge)}\n` : ""}
+${characterKnowledge ? `[CHARACTER BASELINE (CRITICAL)]: Reuse appearance descriptions:\n${sanitizeMultilineBlock(characterKnowledge)}\n` : ""}
 
 Characters present (excluding cameos):
 ${characterList}
@@ -503,11 +505,31 @@ export async function runVisualPromptAgent(
       .filter((cp: any) => worldBible?.characters?.[cp.characterId]?.roleTier !== "cameo")
       .map((cp: any) => {
         const originalChar = input.characters.find(c => c.characterId === cp.characterId);
+        const bibleEntry = worldBible?.characters?.[cp.characterId];
         const canonicalName = originalChar ? originalChar.canonicalName : (cp.canonicalName || cp.characterId);
 
-        const unitTexts = input.units.map((u) => u.originalText ?? "");
+        const charNames = Array.from(
+          new Set(
+            [canonicalName, ...(bibleEntry?.aliases ?? []), ...(originalChar?.aliases ?? [])]
+              .map((n) => n?.trim())
+              .filter((n): n is string => Boolean(n && n.length >= 2)),
+          ),
+        );
+        const charScopedTexts = input.units
+          .filter((u) => {
+            const attr = (u as any).attribution;
+            const byId =
+              attr?.speakerId === cp.characterId ||
+              attr?.actorId === cp.characterId ||
+              attr?.thinkerId === cp.characterId ||
+              (Array.isArray(attr?.participantIds) && attr.participantIds.includes(cp.characterId));
+            const byName = charNames.some((n) => (u.originalText ?? "").includes(n));
+            return byId || byName;
+          })
+          .map((u) => u.originalText ?? "");
+        const unitTexts = charScopedTexts.length > 0 ? charScopedTexts : input.units.map((u) => u.originalText ?? "");
         const gender = resolvePromptGender(
-          worldBible?.characters?.[cp.characterId]?.gender ?? (originalChar as { gender?: unknown } | undefined)?.gender,
+          bibleEntry?.gender ?? (originalChar as { gender?: unknown } | undefined)?.gender,
           cp.gender,
           unitTexts,
         );
@@ -516,7 +538,7 @@ export async function runVisualPromptAgent(
         }
 
         const rawPromptPack = cp.promptPack ?? {};
-        const bibleSpec = worldBible?.characters?.[cp.characterId]?.visualSpec;
+        const bibleSpec = bibleEntry?.visualSpec;
         const baseRaw = cp.baseAppearance || (bibleSpec ? `${bibleSpec.hair}, ${bibleSpec.eyes}, ${bibleSpec.faceAndBuild}` : "");
         const outfitRaw = cp.currentOutfit || bibleSpec?.defaultOutfit || "";
         const baseApp = applyIdiomDictionary(baseRaw).text;
@@ -528,17 +550,21 @@ export async function runVisualPromptAgent(
         const pose =
           "solo, 1person, 2D anime visual novel sprite, clean lineart, cel shading, thigh-up cowboy shot, standing straight, looking directly at viewer, generous empty headroom above head, torso and hips extending cleanly to bottom edge, centered, isolated on pure solid white background";
 
-        const assembled = [anchor, styleDesc, baseApp, outfit, pose, expr].filter(Boolean).join(" ");
-        const cleansed = cleanseVisualPrompt(assembled);
-        const anchored = ensureGenderAnchor(cleansed, gender);
-        const finalPrompt = repairLiteralResidue(anchored);
+        // Build clean baselinePrompt WITHOUT transient facial expression so character-bible baseline never locks "crying/angry"
+        const sanitizeOne = (parts: string[]): string => {
+          const joined = parts.filter(Boolean).join(" ");
+          return repairLiteralResidue(ensureGenderAnchor(cleanseVisualPrompt(joined), gender));
+        };
+        const baselinePrompt = sanitizeOne([anchor, styleDesc, baseApp, outfit, pose]);
+        const finalPrompt = expr ? sanitizeOne([anchor, styleDesc, baseApp, outfit, pose, expr]) : baselinePrompt;
         const promptPack = {
-          appearancePrompt: finalPrompt,
-          appearance: finalPrompt,
+          ...rawPromptPack,
+          appearancePrompt: baselinePrompt,
+          appearance: baselinePrompt,
+          basePrompt: baselinePrompt,
           finalPrompt,
           baseAppearance: baseApp,
           currentOutfit: outfit,
-          ...rawPromptPack,
         };
         return {
           ...cp,
@@ -585,6 +611,7 @@ export async function runVisualPromptAgent(
       data: { sceneId, chapterId, characterPrompts, backgroundPrompt, styleTemplate: styleDesc },
     };
   } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw err;
     return {
       success: false,
       failureLevel: "recoverable",

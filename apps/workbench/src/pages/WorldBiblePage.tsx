@@ -87,10 +87,16 @@ export function WorldBiblePage() {
   const [spriteErrors, setSpriteErrors] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
+    setDraft(null)
+  }, [projectId])
+
+  useEffect(() => {
     if (data?.worldBible) {
       setDraft(structuredClone(data.worldBible))
+    } else if (data && !data.worldBible) {
+      setDraft(null)
     }
-  }, [data?.worldBible])
+  }, [data])
 
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: queryKeys.worldBible(projectId) })

@@ -231,4 +231,11 @@ describe("Deterministic dialogue-splitter & 2500-char index protocol (Phase 3.1/
       "event_shift",
     ]);
   });
+
+  it("does not duplicate prefix narration when a quote is left unclosed", () => {
+    const text = "她轻声说：“你好";
+    const units = splitChapterDeterministically("ch_unclosed", text, SAMPLE_BIBLE);
+    expect(units).toHaveLength(1);
+    expect(units[0]!.originalText).toBe("她轻声说：“你好");
+  });
 });

@@ -128,10 +128,18 @@ export class ChapterRepository {
   }
 
   delete(chapterId: string): void {
-    this.db.prepare("DELETE FROM chapters WHERE chapter_id = ?").run(chapterId);
+    const runTx = this.db.transaction((cid: string) => {
+      this.db.prepare("DELETE FROM pipeline_runs WHERE chapter_id = ?").run(cid);
+      this.db.prepare("DELETE FROM chapters WHERE chapter_id = ?").run(cid);
+    });
+    runTx(chapterId);
   }
 
   deleteByProject(projectId: string): void {
-    this.db.prepare("DELETE FROM chapters WHERE project_id = ?").run(projectId);
+    const runTx = this.db.transaction((pid: string) => {
+      this.db.prepare("DELETE FROM pipeline_runs WHERE project_id = ?").run(pid);
+      this.db.prepare("DELETE FROM chapters WHERE project_id = ?").run(pid);
+    });
+    runTx(projectId);
   }
 }

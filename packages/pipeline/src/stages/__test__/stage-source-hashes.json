@@ -12,15 +12,15 @@
     "sourceHash": "6913e81473e2349b7dd234ca1ec570db000b418e77d687dd6fd6582beeedd3a3"
   },
   "vn_mapping": {
-    "stageVersion": 4,
-    "sourceHash": "aea8f4080bbd269fb6314b5f3caa7daa83e67b970261637eab596557257fb378"
+    "stageVersion": 5,
+    "sourceHash": "0cdd8a13bc4dd5ca3a236e44efe38ec7fda74391d772b9afc235d2cf126cfae6"
   },
   "fidelity_review": {
-    "stageVersion": 2,
-    "sourceHash": "f16b40d5506f1d2ba8bb77ef9b2a5499d6a7ee33b8a9902a8170dcc34e493921"
+    "stageVersion": 3,
+    "sourceHash": "d4ca49a0538a6d9ba5c7e11989e9fc5f4392d02c4e56a1bf50b3b2392a936c5f"
   },
   "visual_prompt": {
-    "stageVersion": 3,
-    "sourceHash": "395dcb21085241e70e983eaf1cc30be3f9dfe27b56b46092a383fc7bffe2a9f7"
+    "stageVersion": 4,
+    "sourceHash": "3d9a557de2555513919a32f104281fd13bb8445a96a98110d8a4e5346c482730"
   }
 }

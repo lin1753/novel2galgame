@@ -244,7 +244,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
           } else if (
             existingExpr.status !== "manual" &&
             vpPrompt &&
-            (!existingExpr.prompt || !/2d anime/i.test(existingExpr.prompt))
+            (!existingExpr.prompt || !/2d\s*(japanese\s*)?anime|cel shading/i.test(existingExpr.prompt))
           ) {
             existingExpr.prompt =
               expr === "neutral" || expr === "default" ? vpPrompt : `${vpPrompt}, facial expression: ${expr}`;

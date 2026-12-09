@@ -175,13 +175,8 @@ export function generateScript(scripts: VNScript[]): string {
 
         case "hide": {
           const h = step as HideStep;
-          // Hide steps have no exitEffect field (IR v1.0 frozen), so all
-          // exits use the exit_fade_out *transform* (DDLC thide equivalent:
-          // easein .25 shrink+sink+fade). It is emitted via `at`, mirroring
-          // the show transform chain above — NOT as a `with` clause, because
-          // `with` only accepts transitions (dissolve/fade/vpunch), and a
-          // bare transform name there is a Ren'Py syntax error.
-          lines.push(`    hide ${sanitizeId(h.characterId)} at exit_fade_out`);
+          // Ren'Py `hide` does not accept `at <transform>`; use transition clause `with dissolve`
+          lines.push(`    hide ${sanitizeId(h.characterId)} with dissolve`);
           flushTransitionAsStatement();
           break;
         }

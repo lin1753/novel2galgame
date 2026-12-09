@@ -54,6 +54,7 @@ import { readRunManifest, bookChapterStats } from "@novel2gal/pipeline";
 import { errorSummary } from "../task-queue/error-format.js";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const SAFE_PROJECT_ID = /^[a-zA-Z0-9_-]+$/;
 
 // Track running pipelines for cancellation
 const runningPipelines = new Map<string, AbortController>();
@@ -167,6 +168,10 @@ export function createProjectRoutes(
   // DELETE /projects/:id - Delete project
   router.delete("/:id", async (req: Request, res: Response) => {
     const projectId = param(req, "id");
+    if (!SAFE_PROJECT_ID.test(projectId)) {
+      res.status(400).json({ error: "Invalid project ID" });
+      return;
+    }
 
     // Abort any running pipelines for this project first
     try {
@@ -540,6 +545,14 @@ export function createProjectRoutes(
       });
     };
     // Single-chapter queue: enqueue and await; SSE carries the lifecycle.
+    const onAbort = () => {
+      queue.cancel(cid);
+    };
+    if (ac.signal.aborted) {
+      queue.cancel(cid);
+    } else {
+      ac.signal.addEventListener("abort", onAbort, { once: true });
+    }
     queue
       .enqueue([{ chapterId: cid, index: chapter.index, title: chapter.title }])
       .then(() => {
@@ -547,6 +560,14 @@ export function createProjectRoutes(
           db.prepare("UPDATE pipeline_runs SET status=?, finished_at=? WHERE run_id=?")
             .run("succeeded", now(), runId);
           broadcastProgress({ projectId: pid, chapterId: cid, stage: "completed", status: "completed" });
+        } else if (ac.signal.aborted) {
+          broadcastProgress({ projectId: pid, chapterId: cid, stage: "cancelled", status: "cancelled", message: "Cancelled by user" });
+          chapterRepo.updateStatus(cid, "cancelled");
+          db.prepare("UPDATE pipeline_runs SET status=?, finished_at=? WHERE run_id=?")
+            .run("cancelled", now(), runId);
+        } else if (queue.getChapterStatus?.(cid) === "waiting_review") {
+          db.prepare("UPDATE pipeline_runs SET status=?, finished_at=? WHERE run_id=?")
+            .run("waiting_review", now(), runId);
         } else {
           // W2 truncation fix (ch1 lesson): pipeline_runs.error_message is
           // TEXT — store the FULL failure detail from the queue (summary in
@@ -572,6 +593,7 @@ export function createProjectRoutes(
           .run(isCancelled ? "cancelled" : "failed", now(), msg, runId);
       })
       .finally(() => {
+        ac.signal.removeEventListener("abort", onAbort);
         if (runningPipelines.get(cid) === ac) runningPipelines.delete(cid);
       });
   });

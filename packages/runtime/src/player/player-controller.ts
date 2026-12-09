@@ -63,12 +63,12 @@ export class PlayerController {
     if (!this.script || this.state.currentStepIndex <= 0) return null;
 
     const targetIndex = this.state.currentStepIndex - 1;
+    // Replay [0, targetIndex) so getState() and lastAction reflect the exact state after stepping back
     this.rebuildStateToIndex(targetIndex);
     this.state.currentStepIndex = targetIndex;
     this.state.status = "playing";
 
-    const step = this.script.steps[targetIndex];
-    return step ? executeStep(step) : null;
+    return this.state.lastAction;
   }
 
   goToStep(index: number): RenderAction | null {
@@ -110,6 +110,7 @@ export class PlayerController {
           ...(action.expression !== undefined ? { expression: action.expression } : {}),
           ...(action.position !== undefined ? { position: action.position } : {}),
           ...(action.shotType !== undefined ? { shotType: action.shotType } : {}),
+          ...(action.scale !== undefined ? { scale: action.scale } : {}),
           ...(action.emphasis !== undefined ? { emphasis: action.emphasis } : {}),
           ...(action.enterEffect !== undefined ? { enterEffect: action.enterEffect } : {}),
         });
@@ -132,10 +133,11 @@ export class PlayerController {
           action.trackId === "stop" || action.trackId === "none" ? null : action.trackId;
         break;
       case "transition":
-        this.state.currentCameraEffect =
-          action.cameraEffect === "reset" || action.cameraEffect === "none"
-            ? null
-            : (action.cameraEffect ?? null);
+        if (action.cameraEffect === "reset" || action.cameraEffect === "none") {
+          this.state.currentCameraEffect = null;
+        } else if (action.cameraEffect !== undefined && action.cameraEffect !== null) {
+          this.state.currentCameraEffect = action.cameraEffect;
+        }
         break;
       default:
         break;
@@ -157,6 +159,7 @@ export class PlayerController {
     for (let i = 0; i < targetIndex; i++) {
       const action = executeStep(this.script.steps[i]);
       this.applyAction(action);
+      this.state.lastAction = action;
     }
 
     this.state.status = "playing";
