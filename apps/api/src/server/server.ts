@@ -5,8 +5,6 @@ import { createProjectRoutes } from "../routes/projects.js";
 import { createSceneRoutes } from "../routes/scenes.js";
 import { createConfigRoutes } from "../routes/config.js";
 import { createProgressRoutes } from "../routes/progress.js";
-import { createImageRoutes } from "../routes/images.js";
-import { createVideoRoutes } from "../routes/videos.js";
 import { createExportRoutes } from "../routes/export.js";
 import { createAutoExportRoutes } from "../routes/auto-export.js";
 import { createAssetRoutes } from "../routes/assets.js";
@@ -44,8 +42,7 @@ export function createServer(
   const longRouteTimeoutMs = (req: { path: string; method: string }): number | null => {
     if (req.method !== "POST") return null;
     const p = req.path;
-    if (p.startsWith("/images/") || p.startsWith("/videos/")) return 15 * 60_000;
-    if (p === "/config/test-image" || p === "/config/test-video" || p === "/config/preflight") return 15 * 60_000;
+    if (p === "/config/test-image" || p === "/config/preflight") return 15 * 60_000;
     if (p.startsWith("/projects/") && (
       p.endsWith("/export/renpy") || p.endsWith("/export/generate-assets") ||
       p.endsWith("/assets/generate") || p.endsWith("/assets/generate-character-set") || p.endsWith("/assets/upload") ||
@@ -74,12 +71,6 @@ export function createServer(
 
   // Config routes
   app.use("/config", createConfigRoutes(getProvider, wrappedSetProvider));
-
-  // Image generation routes
-  app.use("/images", createImageRoutes());
-
-  // Video generation routes
-  app.use("/videos", createVideoRoutes());
 
   // Export routes
   app.use("/", createExportRoutes());

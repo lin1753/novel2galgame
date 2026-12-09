@@ -2,7 +2,14 @@ import { describe, it, expect, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { validateIR } from "@novel2gal/ir";
+import type { VNScript as CoreVNScript } from "@novel2gal/core";
+import { validateIR, type VNScript as IrVNScript } from "@novel2gal/ir";
+
+// Compile-time parity check: keeps CJS core domain VNScript synced with ESM @novel2gal/ir Zod schema
+function _assertIrCoreTypeParity(core: CoreVNScript, ir: IrVNScript): [IrVNScript, CoreVNScript] {
+  return [core, ir];
+}
+void _assertIrCoreTypeParity;
 import { generateScript } from "../renpy/script-generator.js";
 import { RenPyBuilder } from "../renpy/renpy-builder.js";
 

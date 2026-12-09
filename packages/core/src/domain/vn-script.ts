@@ -1,3 +1,7 @@
+/**
+ * VN Script TypeScript domain types (kept in CJS @novel2gal/core for cross-package imports).
+ * Authoritative runtime Zod schema & IR_VERSION live in `packages/ir/src/schema.ts` (@novel2gal/ir).
+ */
 export type VNStepType =
   | "bg"
   | "show"
@@ -96,7 +100,7 @@ export interface PauseStep extends BaseVNStep {
 
 export interface TransitionStep extends BaseVNStep {
   type: "transition";
-  name?: string;
+  name?: string | null;
   /** Camera effect for cinematic impact */
   cameraEffect?:
     | "none"
@@ -105,7 +109,8 @@ export interface TransitionStep extends BaseVNStep {
     | "zoom_in_slow"
     | "zoom_punch"
     | "flash_white"
-    | "reset";
+    | "reset"
+    | null;
 }
 
 export interface BgmStep extends BaseVNStep {

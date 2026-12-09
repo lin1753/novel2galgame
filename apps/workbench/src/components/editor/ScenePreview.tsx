@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PlayerController } from '@novel2gal/runtime'
-import type { VNScript, VNStep } from '@novel2gal/core'
+import { sanitizeAssetId, type VNScript, type VNStep } from '@novel2gal/core'
 import {
   VNStageCanvas,
-  sanitizeAssetId,
   type StageCharacterState,
   type StageTextDisplay,
 } from '@/components/stage/VNStageCanvas'

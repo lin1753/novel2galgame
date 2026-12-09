@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { VNScript, CharacterRef } from "@novel2gal/core";
+import { sanitizeAssetId, type VNScript, type CharacterRef } from "@novel2gal/core";
 
 // PNG CRC table (ISO 3309 / ITU-T V.42)
 const CRC_TABLE = (() => {
@@ -87,7 +87,7 @@ export function generatePlaceholders(
 
   for (const bgId of bgIds) {
     const label = bgId.replace(/_/g, " ");
-    const safeId = sanitizeId(bgId);
+    const safeId = sanitizeAssetId(bgId);
     const pngPath = path.join(bgDir, `${safeId}.png`);
     const svgPath = path.join(bgDir, `${safeId}.svg`);
     // Skip if real PNG already exists (from asset generation)
@@ -105,7 +105,7 @@ export function generatePlaceholders(
 
   // Generate placeholder character images
   for (const char of characters) {
-    const charDir = path.join(outputDir, "game", "images", "char", sanitizeId(char.characterId));
+    const charDir = path.join(outputDir, "game", "images", "char", sanitizeAssetId(char.characterId));
     fs.mkdirSync(charDir, { recursive: true });
 
     const label = char.canonicalName || char.characterId;
@@ -135,10 +135,6 @@ function createPlaceholderSvg(label: string, bgColor: string, textColor: string)
     [Placeholder - Replace with actual artwork]
   </text>
 </svg>`;
-}
-
-function sanitizeId(id: string): string {
-  return id.replace(/[^a-zA-Z0-9_一-鿿]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").toLowerCase();
 }
 
 function charColor(charId: string): string {

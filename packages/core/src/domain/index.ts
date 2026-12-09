@@ -10,6 +10,5 @@ export * from "./fidelity.js";
 export * from "./visual-prompt.js";
 export * from "./consistency.js";
 export * from "./task.js";
-export * from "./store.js";
 export * from "./canonical-entity-resolver.js";
 export * from "./world-bible.js";

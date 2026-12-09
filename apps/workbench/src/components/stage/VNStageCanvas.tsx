@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { User } from 'lucide-react'
+import { sanitizeAssetId } from '@novel2gal/core'
 
 export interface StageCharacterState {
   expression?: string
@@ -40,13 +41,6 @@ export interface VNStageCanvasProps {
     characters: Map<string, Set<string>>
   }
 }
-
-export const sanitizeAssetId = (id: string): string =>
-  id
-    .replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase()
 
 function assetImageUrl(projectId: string, type: 'bg' | 'char', filePath: string): string {
   return `/api/projects/${projectId}/assets/image/${type}/${filePath}`

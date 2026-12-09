@@ -5,9 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import multer from "multer";
 import { config } from "../config/index.js";
-import { readManifest, writeManifest, sanitizeBackgroundDescription } from "@novel2gal/asset";
+import { readManifest, writeManifest } from "@novel2gal/asset";
+import { sanitizeAssetId } from "@novel2gal/core";
 import {
-  sanitizeAssetId,
+  buildWorldBibleBgPrompt,
+  buildWorldBibleCharPrompt,
   generateSingleAsset,
   generateCharacterSetForProject,
   saveUploadedAsset,
@@ -170,10 +172,7 @@ function scanProjectAssets(projectDir: string) {
   if (worldBible) {
     for (const loc of Object.values<any>(worldBible.locations ?? {})) {
       if (!loc?.locationId) continue;
-      const cleanDesc = loc.visualDescription ? sanitizeBackgroundDescription(loc.visualDescription) : "";
-      const wbBgPrompt = cleanDesc
-        ? `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, ${cleanDesc}, no readable text, no humans, panoramic framing.`
-        : undefined;
+      const wbBgPrompt = loc.visualDescription ? buildWorldBibleBgPrompt(loc.visualDescription) : undefined;
       if (!bgMap.has(loc.locationId)) {
         bgMap.set(loc.locationId, {
           id: loc.locationId,
@@ -187,9 +186,7 @@ function scanProjectAssets(projectDir: string) {
     for (const ch of Object.values<any>(worldBible.characters ?? {})) {
       if (!ch?.characterId || ch.roleTier === "cameo") continue;
       const spec = ch.visualSpec;
-      const wbPrompt = spec
-        ? `2D Japanese anime visual novel character sprite, clean fine ink lineart, flat cel shading, thigh-up cowboy shot, ${spec.hair}, ${spec.eyes}, ${spec.faceAndBuild}, ${spec.defaultOutfit}, isolated on pure solid white background.`
-        : undefined;
+      const wbPrompt = spec ? buildWorldBibleCharPrompt(spec) : undefined;
       if (!charMap.has(ch.characterId)) {
         charMap.set(ch.characterId, {
           id: ch.characterId,

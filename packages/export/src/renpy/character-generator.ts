@@ -1,4 +1,4 @@
-import type { CharacterRef } from "@novel2gal/core";
+import { sanitizeAssetId, type CharacterRef } from "@novel2gal/core";
 import { normalizeExpression } from "@novel2gal/agents";
 
 function escapeCharacterName(str: string): string {
@@ -22,7 +22,7 @@ export function generateCharacters(characters: CharacterRef[]): string {
   lines.push("");
 
   for (const char of characters) {
-    const id = sanitizeId(char.characterId);
+    const id = sanitizeAssetId(char.characterId);
     const name = escapeCharacterName(char.canonicalName || char.characterId);
     const color = charColor(char.characterId);
 
@@ -41,7 +41,7 @@ export function generateCharacterImages(characters: CharacterRef[]): string {
   lines.push("");
 
   for (const char of characters) {
-    const id = sanitizeId(char.characterId);
+    const id = sanitizeAssetId(char.characterId);
     lines.push(`# Character: ${char.canonicalName || char.characterId}`);
     // Map each expression used in the VN script to its image file
     lines.push(`image ${id} = "images/char/${id}/default.png"`);
@@ -61,7 +61,7 @@ export function generateCharacterImagesFromManifest(
   lines.push("");
 
   for (const char of characters) {
-    const id = sanitizeId(char.characterId);
+    const id = sanitizeAssetId(char.characterId);
     const exprs = expressions.get(char.characterId);
     // Base image always — `show id` without an expression must resolve too
     lines.push(`image ${id} = "images/char/${id}/default.png"`);
@@ -72,7 +72,7 @@ export function generateCharacterImagesFromManifest(
       // aliases pass through identically here, so tags stay consistent even
       // for unmapped names.
       for (const expr of exprs) {
-        const exprId = sanitizeId(normalizeExpression(expr).label);
+        const exprId = sanitizeAssetId(normalizeExpression(expr).label);
         lines.push(`image ${id} ${exprId} = "images/char/${id}/${exprId}.png"`);
       }
     }
@@ -103,12 +103,4 @@ function charColor(charId: string): string {
   else { r = c; b = x; }
   const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, "0");
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
-function sanitizeId(id: string): string {
-  return id
-    .replace(/[^a-zA-Z0-9_一-鿿]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "")
-    .toLowerCase();
 }

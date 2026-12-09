@@ -1,4 +1,4 @@
-import type { VNScript, VNStep, SayStep, ThoughtStep, BgStep, ShowStep, HideStep, NarrationStep, PauseStep, TransitionStep } from "@novel2gal/core";
+import { sanitizeAssetId, type VNScript, type VNStep, type SayStep, type ThoughtStep, type BgStep, type ShowStep, type HideStep, type NarrationStep, type PauseStep, type TransitionStep } from "@novel2gal/core";
 import { normalizeExpression } from "@novel2gal/agents";
 
 const VALID_POSITIONS = new Set(["left_far", "left", "center", "right", "right_far"]);
@@ -8,7 +8,7 @@ const VALID_POSITIONS = new Set(["left_far", "left", "center", "right", "right_f
  * "cut" means an immediate change — expressed by omitting the with clause.
  * Unknown names fall back to fade instead of generating `with <invalid>`.
  */
-function mapTransition(name?: string): string | null {
+function mapTransition(name?: string | null): string | null {
   if (!name) return null;
   const n = name.toLowerCase().trim();
   if (n === "cut") return null;
@@ -35,7 +35,7 @@ export function generateScript(scripts: VNScript[]): string {
   if (bgIds.size > 0) {
     lines.push("# Background image definitions");
     for (const bgId of bgIds) {
-      const safeId = sanitizeId(bgId);
+      const safeId = sanitizeAssetId(bgId);
       lines.push(`image bg ${safeId} = "images/bg/${safeId}.png"`);
     }
     lines.push("");
@@ -46,7 +46,7 @@ export function generateScript(scripts: VNScript[]): string {
   // case or punctuation collapse to the same sanitized label)
   const usedLabels = new Set<string>();
   const sceneLabels = scripts.map((script, sIdx) => {
-    let base = sanitizeId(script.sceneId || `part_${sIdx + 1}`);
+    let base = sanitizeAssetId(script.sceneId || `part_${sIdx + 1}`);
     if (!base) base = `part_${sIdx + 1}`;
     let label = base;
     let n = 2;
@@ -119,7 +119,7 @@ export function generateScript(scripts: VNScript[]): string {
           } else if (b.timeOfDay === "night") {
             bgTransforms.push("tint_night");
           }
-          const safeBgId = sanitizeId(b.backgroundId);
+          const safeBgId = sanitizeAssetId(b.backgroundId);
           const atClause = bgTransforms.length > 0 ? ` at ${bgTransforms.join(", ")}` : "";
           currentBgRef = { safeId: safeBgId, atClause };
           lines.push(`    scene bg ${safeBgId}${atClause} with ${t}`);
@@ -132,7 +132,7 @@ export function generateScript(scripts: VNScript[]): string {
           if (!m.trackId || m.trackId === "stop" || m.trackId === "none") {
             lines.push(`    stop music fadeout ${fadeSec}`);
           } else {
-            const safeTrack = sanitizeId(String(m.trackId));
+            const safeTrack = sanitizeAssetId(String(m.trackId));
             lines.push(`    play music "audio/bgm_${safeTrack}.wav" fadein ${fadeSec} fadeout ${fadeSec}`);
           }
           break;
@@ -140,7 +140,7 @@ export function generateScript(scripts: VNScript[]): string {
 
         case "show": {
           const s = step as ShowStep;
-          const id = sanitizeId(s.characterId);
+          const id = sanitizeAssetId(s.characterId);
           let pos: string | undefined;
           if (s.position && VALID_POSITIONS.has(s.position)) {
             pos = s.position;
@@ -151,7 +151,7 @@ export function generateScript(scripts: VNScript[]): string {
           // M5: normalize the expression tag so `show` matches the image
           // statement tags + manifest file slugs (both normalized). Raw
           // aliases pass through unchanged when unmapped.
-          const expr = s.expression ? ` ${sanitizeId(normalizeExpression(s.expression).label)}` : "";
+          const expr = s.expression ? ` ${sanitizeAssetId(normalizeExpression(s.expression).label)}` : "";
           
           // Build transform chain: position, shot type, emphasis, lighting tint
           const transforms: string[] = [];
@@ -176,7 +176,7 @@ export function generateScript(scripts: VNScript[]): string {
         case "hide": {
           const h = step as HideStep;
           // Ren'Py `hide` does not accept `at <transform>`; use transition clause `with dissolve`
-          lines.push(`    hide ${sanitizeId(h.characterId)} with dissolve`);
+          lines.push(`    hide ${sanitizeAssetId(h.characterId)} with dissolve`);
           flushTransitionAsStatement();
           break;
         }
@@ -194,7 +194,7 @@ export function generateScript(scripts: VNScript[]): string {
           restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as any; // ActionStep
-          const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
+          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
           if (s.characterId) {
             // Can be styled in Ren'Py layer later
@@ -209,7 +209,7 @@ export function generateScript(scripts: VNScript[]): string {
           restoreBgFromThoughtBlur();
           lastTransition = null;
           const s = step as SayStep;
-          const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
+          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
           lines.push(`    ${char} "${text}"${withClause}`);
           break;
@@ -222,7 +222,7 @@ export function generateScript(scripts: VNScript[]): string {
             thoughtBlurActive = true;
           }
           const s = step as ThoughtStep;
-          const char = s.characterId ? sanitizeId(s.characterId) : "narrator";
+          const char = s.characterId ? sanitizeAssetId(s.characterId) : "narrator";
           const text = formatRenpyDialogueText(s.text || "");
           lines.push(`    ${char} "（${text}）"${withClause}`);
           break;
@@ -294,13 +294,4 @@ function escapeRenpyString(str: string): string {
     .replace(/\[/g, "[[")
     .replace(/\{/g, "{{")
     .replace(/\n/g, "\\n");
-}
-
-/** Sanitize an ID for use in Ren'Py (no special chars, underscore-separated) */
-function sanitizeId(id: string): string {
-  return id
-    .replace(/[^a-zA-Z0-9_一-鿿]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "")
-    .toLowerCase();
 }

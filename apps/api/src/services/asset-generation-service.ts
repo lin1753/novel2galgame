@@ -14,14 +14,23 @@ import {
   type AssetEntry,
 } from "@novel2gal/asset";
 import type { ImageProvider } from "@novel2gal/providers";
+import { sanitizeAssetId } from "@novel2gal/core";
 import { createImageProviderForSlot, readProviderConfig } from "../config/index.js";
 
-export function sanitizeAssetId(id: string): string {
-  return id
-    .replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "")
-    .toLowerCase();
+export { sanitizeAssetId } from "@novel2gal/core";
+
+export function buildWorldBibleBgPrompt(visualDescription: string): string {
+  const cleanDesc = sanitizeBackgroundDescription(visualDescription);
+  return `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, ${cleanDesc}, no readable text, no humans, panoramic framing.`;
+}
+
+export function buildWorldBibleCharPrompt(spec: {
+  hair: string;
+  eyes: string;
+  faceAndBuild: string;
+  defaultOutfit: string;
+}): string {
+  return `2D Japanese anime visual novel character sprite, clean fine ink lineart, flat cel shading, thigh-up cowboy shot, ${spec.hair}, ${spec.eyes}, ${spec.faceAndBuild}, ${spec.defaultOutfit}, isolated on pure solid white background.`;
 }
 
 export function resolveActiveImageProvider(): {
@@ -64,7 +73,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
               : "placeholder",
             ...(loc.visualDescription
               ? {
-                  prompt: `2D Japanese anime visual novel background illustration, clean crisp architectural ink lineart, ${sanitizeBackgroundDescription(loc.visualDescription)}, no readable text, no humans, panoramic framing.`,
+                  prompt: buildWorldBibleBgPrompt(loc.visualDescription),
                 }
               : {}),
           };
@@ -78,9 +87,7 @@ export function ensureProjectManifest(projectDir: string): AssetManifest {
         if (entry?.roleTier === "supporting" && entry?.characterId) {
           supportingIds.add(entry.characterId);
         }
-        const charPrompt = entry?.visualSpec
-          ? `2D anime visual novel sprite, clean fine lineart, cel shading, thigh-up cowboy shot, ${entry.visualSpec.hair}, ${entry.visualSpec.eyes}, ${entry.visualSpec.faceAndBuild}, ${entry.visualSpec.defaultOutfit}, isolated on pure solid white background.`
-          : undefined;
+        const charPrompt = entry?.visualSpec ? buildWorldBibleCharPrompt(entry.visualSpec) : undefined;
         if (entry?.characterId && charPrompt && !characterPrompts.has(entry.characterId)) {
           characterPrompts.set(entry.characterId, charPrompt);
         }

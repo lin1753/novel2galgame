@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AssetManifest, AssetEntry, CharacterAsset } from "./types.js";
+import { sanitizeAssetId } from "@novel2gal/core";
 
 /** Extract all required assets from a list of VNScripts */
 export function extractAssets(
@@ -88,13 +89,13 @@ export function extractAssets(
 
 /** Generate default file path for an asset */
 export function defaultAssetPath(type: string, id: string, expression?: string): string {
-  const safeId = id.replace(/[^a-zA-Z0-9_一-鿿]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").toLowerCase();
+  const safeId = sanitizeAssetId(id);
   switch (type) {
     case "background":
       return `bg/${safeId}.png`;
     case "character":
       return expression
-        ? `char/${safeId}/${expression.replace(/[^a-zA-Z0-9_一-鿿]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").toLowerCase()}.png`
+        ? `char/${safeId}/${sanitizeAssetId(expression)}.png`
         : `char/${safeId}/default.png`;
     case "cg":
       return `cg/${safeId}.png`;

@@ -1,21 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-/** Shared file-name sanitizer — must match the sanitizeId used in generated
- *  image statements, otherwise manifest paths never line up with the game */
-function sanitizeManifestId(id: string): string {
-  return id
-    .replace(/[^a-zA-Z0-9_一-鿿]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "")
-    .toLowerCase();
-}
 import type { GameBuilder, ExportInput, ExportResult, ExportStats } from "../common/export-types.js";
-import type { TimeOfDay, WorldBible } from "@novel2gal/core";
+import { sanitizeAssetId, type TimeOfDay, type WorldBible } from "@novel2gal/core";
 import { validateIR } from "@novel2gal/ir";
 import { normalizeExpression } from "@novel2gal/agents";
-import { extractAssets, createEmptyManifest, writeManifest, DefaultResolver, renderSvgToPngFile } from "@novel2gal/asset";
+import { extractAssets, createEmptyManifest, writeManifest, renderSvgToPngFile } from "@novel2gal/asset";
 import { generateScript } from "./script-generator.js";
 import { generateCharacters, generateCharacterImagesFromManifest } from "./character-generator.js";
 import { generatePlaceholders } from "./asset-manager.js";
@@ -279,7 +269,7 @@ export class RenPyBuilder implements GameBuilder {
         manifest.assets.background[id] = {
           type: "background",
           label,
-          file: `bg/${sanitizeManifestId(id)}.png`,
+          file: `bg/${sanitizeAssetId(id)}.png`,
           status: "placeholder",
           ...(bgPrompt ? { prompt: bgPrompt } : {}),
         };
@@ -336,7 +326,7 @@ export class RenPyBuilder implements GameBuilder {
           manifest.assets.character[charId].expressions[normExpr] = {
             type: "character",
             label: expr,
-            file: `char/${sanitizeManifestId(charId)}/${sanitizeManifestId(normExpr)}.png`,
+            file: `char/${sanitizeAssetId(charId)}/${sanitizeAssetId(normExpr)}.png`,
             status: "placeholder",
             expression: normExpr,
             prompt,
@@ -349,8 +339,7 @@ export class RenPyBuilder implements GameBuilder {
       writeManifest(input.outputDir, manifest);
       generatedFiles.push(path.join(input.outputDir, "assets", "manifest.json"));
 
-      // 6. Create resolver and generate placeholder assets
-      const resolver = new DefaultResolver(manifest, input.outputDir);
+      // 6. Generate placeholder assets
       const assetFiles = generatePlaceholders(input.scripts, input.characters, input.outputDir);
       generatedFiles.push(...assetFiles);
 

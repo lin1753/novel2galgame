@@ -17,11 +17,9 @@ import {
 } from "../config/index.js";
 import {
   FetchLLMProvider,
-  AgnesVideoProvider,
   IMAGE_PROVIDER_CATALOG,
   createImageProvider,
   type LLMProvider,
-  type VideoProvider,
 } from "@novel2gal/providers";
 import { sendApiError } from "../validation/errors.js";
 import {
@@ -478,33 +476,6 @@ export function createConfigRoutes(
     if (!active) return res.json({ success: false, message: "imageCloud 槽位未配置 API Key" });
     const out = await testImageSlot(active.connection, model ?? active.model, true);
     res.json({ success: out.ok, message: out.message });
-  });
-
-  router.post("/test-video", async (req: Request, res: Response) => {
-    const { profile: profileName } = req.body ?? {};
-    if (!profileName) return sendApiError(res, 400, "VALIDATION_ERROR", "profile is required");
-
-    const profilesCfg = readProfilesConfig();
-    const profile = profilesCfg.profiles.find((p) => p.name === profileName);
-    if (!profile) return sendApiError(res, 404, "PROFILE_NOT_FOUND", `Profile "${profileName}" not found`);
-    if (!profile.apiKey) return res.json({ success: false, message: "API Key 未配置" });
-
-    const videoProvider: VideoProvider = new AgnesVideoProvider({
-      apiKey: profile.apiKey,
-      baseUrl: profile.baseUrl,
-    });
-
-    try {
-      await videoProvider.checkTaskStatus("test-connection-ping");
-      res.json({ success: true, message: "视频 API 连接成功" });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("Agnes Video API")) {
-        res.json({ success: true, message: "视频 API 连接成功" });
-      } else {
-        res.json({ success: false, message: msg });
-      }
-    }
   });
 
   return router;

@@ -35,7 +35,7 @@ export function executeStep(step: VNStep): RenderAction {
     case "pause":
       return { type: "wait", durationMs: step.durationMs ?? 1000 };
     case "transition":
-      return { type: "transition", name: step.name, cameraEffect: step.cameraEffect };
+      return { type: "transition", name: step.name ?? undefined, cameraEffect: step.cameraEffect ?? undefined };
     case "bgm": {
       const s = step as any;
       return {

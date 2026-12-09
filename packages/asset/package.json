@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@novel2gal/core": "workspace:*",
     "@novel2gal/ir": "workspace:*",
     "@novel2gal/providers": "workspace:*",
     "sharp": "^0.33.0"

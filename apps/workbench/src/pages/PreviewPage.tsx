@@ -22,11 +22,11 @@ import {
 import { sceneService } from '@/services/scenes'
 import { chapterService } from '@/services/chapters'
 import { assetService } from '@/services/assets'
+import { sanitizeAssetId } from '@novel2gal/core'
 import { PlayerController } from '@novel2gal/runtime'
 import type { RenderAction } from '@novel2gal/runtime'
 import {
   VNStageCanvas,
-  sanitizeAssetId,
   type StageCharacterState,
   type StageTextDisplay,
 } from '@/components/stage/VNStageCanvas'

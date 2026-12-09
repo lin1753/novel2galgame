@@ -10,7 +10,7 @@
  * (tired/sleepy/skeptical/sly, …) intentionally pass through until promoted.
  */
 
-export const CANONICAL_EXPRESSIONS = [
+export const LEGACY_M5_EXPRESSIONS = [
   "neutral",
   "smile",
   "happy",

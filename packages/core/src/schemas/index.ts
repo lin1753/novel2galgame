@@ -3,7 +3,6 @@ export * from "./structure.js";
 export * from "./narrative.js";
 export * from "./attribution.js";
 export * from "./scene.js";
-export * from "./vn-script.js";
 export * from "./fidelity.js";
 export * from "./visual-prompt.js";
 export * from "./consistency.js";
