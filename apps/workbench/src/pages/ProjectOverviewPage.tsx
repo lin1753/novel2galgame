@@ -3,8 +3,6 @@ import { useParams, Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Play,
-  Download,
-  Package,
   Zap,
   XCircle,
   StopCircle,
@@ -12,25 +10,23 @@ import {
   Clock,
   AlertCircle,
   Loader2,
-  RotateCcw,
   RefreshCw,
   ArrowRight,
   Image as ImageIcon,
   Users,
   Clapperboard,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react'
 import { useProject, useRunStructure } from '@/hooks/useProjects'
 import { useChapters } from '@/hooks/useChapters'
 import { useAutoExport } from '@/hooks/useAutoExport'
-import type { ChapterProgress } from '@/store/autoExportStore'
 import { projectService } from '@/services/projects'
 import { configService } from '@/services/config'
 import { worldBibleApi } from '@/services/worldBible'
 import { assetService } from '@/services/assets'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { ClapperStrip, MangaStamp } from '@/components/common/AcgMotifs'
+import { ProductionDeliveryPanel } from '@/components/overview/ProductionDeliveryPanel'
+import { ChapterStoryboardSection, ChapterProgressRow } from '@/components/overview/ChapterStoryboardSection'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
 
@@ -567,258 +563,34 @@ export function ProjectOverviewPage() {
         </div>
 
         {/* Right Column: Asset Completion & Ren'Py Delivery Desk */}
-        <div className="lg:col-span-5 card-manga p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-[#1E243B]">单项补全与交付</h2>
-                <p className="text-xs text-[#5C647D] mt-0.5">剧本微调或手动补图后，可随时单独重打包</p>
-              </div>
-              <MangaStamp tone="sakura">交付台</MangaStamp>
-            </div>
-
-            {/* Card A: Art Asset Completion */}
-            <div className="rounded-xl border border-[#D9DFEC] bg-[#FAF9F5] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1E243B] flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-[#2575FC]" />
-                  美术资产补全
-                </span>
-                <Link
-                  to={`/projects/${projectId}/art`}
-                  className="text-[11px] font-semibold text-[#2575FC] hover:underline"
-                >
-                  进入工坊 →
-                </Link>
-              </div>
-              <p className="text-[11px] text-[#5C647D]">
-                {totalAssetCount > 0
-                  ? `已就绪 ${readyAssetCount} / ${totalAssetCount} 项，待补全 ${missingAssetCount} 项立绘或背景`
-                  : '完成章节导演或 Pass 0 建档后，可在此一键补全所有缺失图像'}
-              </p>
-              <button
-                onClick={() => {
-                  if (checkSlotPreflight(true)) generateAssets.mutate()
-                }}
-                disabled={generateAssets.isPending}
-                className="btn-manga-outline w-full justify-center px-4 py-2 text-xs"
-              >
-                {generateAssets.isPending ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    云端生图补全中...
-                  </>
-                ) : (
-                  <>
-                    <Package className="w-3.5 h-3.5 text-[#2575FC]" />
-                    补全生成缺失图像
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Card B: Ren'Py Project Export */}
-            <div className="rounded-xl border border-[#D9DFEC] bg-[#FAF9F5] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1E243B] flex items-center gap-1.5">
-                  <Download className="w-3.5 h-3.5 text-[#E84C88]" />
-                  Ren&apos;Py 工程导出
-                </span>
-                <Link
-                  to={`/projects/${projectId}/preview`}
-                  className="text-[11px] font-semibold text-[#2575FC] hover:underline"
-                >
-                  剧院试玩 →
-                </Link>
-              </div>
-              <p className="text-[11px] text-[#5C647D]">
-                {readyChapters.length > 0
-                  ? `当前有 ${readyChapters.length} / ${project.totalChapters} 章脚本已就绪，可直接打包可玩工程`
-                  : '至少完成 1 章剧本导演转译后即可打包导出'}
-              </p>
-              <button
-                onClick={() => exportRenpy.mutate()}
-                disabled={exportRenpy.isPending || readyChapters.length === 0}
-                title={readyChapters.length === 0 ? '请先完成至少 1 章剧本导演后再导出工程' : "导出可运行的 Ren'Py 工程"}
-                className="btn-manga-ink w-full justify-center px-4 py-2 text-xs"
-              >
-                {exportRenpy.isPending ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    正在打包工程...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3.5 h-3.5" />
-                    导出 Ren&apos;Py 工程
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {exportOutput && (
-            <div
-              className={`p-3 rounded-xl border text-xs ${
-                exportOutput.success
-                  ? 'border-emerald-300 bg-emerald-50/75 text-emerald-900'
-                  : 'border-rose-300 bg-rose-50/75 text-rose-900'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 font-semibold">
-                {exportOutput.success ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> : <AlertCircle className="w-3.5 h-3.5 text-rose-700" />}
-                <span>{exportOutput.message}</span>
-              </div>
-              {exportOutput.outputPath && (
-                <p className="text-[11px] text-[#5C647D] mt-1 font-mono break-all">
-                  {exportOutput.outputPath}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+        <ProductionDeliveryPanel
+          projectId={projectId!}
+          totalChapters={project.totalChapters}
+          readyChapterCount={readyChapters.length}
+          totalAssetCount={totalAssetCount}
+          readyAssetCount={readyAssetCount}
+          missingAssetCount={missingAssetCount}
+          generatingAssets={generateAssets.isPending}
+          exportingRenpy={exportRenpy.isPending}
+          exportOutput={exportOutput}
+          onGenerateAssets={() => {
+            if (checkSlotPreflight(true)) generateAssets.mutate()
+          }}
+          onExportRenpy={() => exportRenpy.mutate()}
+        />
       </section>
 
-      {/* Failed Chapters Alert */}
-      {failedChapters.length > 0 && (
-        <section className="rounded-2xl border-[1.5px] border-rose-400 p-4 bg-rose-50/70 space-y-2.5 shadow-[3px_3px_0_#FECDD3]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-rose-900">异常章节 ({failedChapters.length})</h3>
-            <button
-              onClick={() => resetFailedMutation.mutate()}
-              disabled={resetFailedMutation.isPending}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-white border border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              重置失败章节以供重跑
-            </button>
-          </div>
-          <ul className="text-xs space-y-2 text-rose-900">
-            {failedChapters.map((ch) => {
-              const rawErr = ch.lastError || '处理失败'
-              const firstLine = rawErr.split('\n')[0] ?? rawErr
-              return (
-                <li key={ch.chapterId} className="bg-white rounded-xl border border-rose-200 px-3 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold shrink-0">第{ch.index + 1}章 {ch.title}</span>
-                    <span className="text-rose-700 truncate flex-1">{firstLine}</span>
-                  </div>
-                  {rawErr.length > firstLine.length && (
-                    <details className="mt-1">
-                      <summary className="text-[11px] text-rose-600 cursor-pointer hover:underline">查看完整错误详情</summary>
-                      <pre className="mt-1 text-[11px] font-mono whitespace-pre-wrap break-all text-rose-800 max-h-40 overflow-auto">
-                        {rawErr}
-                      </pre>
-                    </details>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-
-      {/* Layer 4: Storyboard Chapter Sheet */}
-      {chapters && chapters.length > 0 && (
-        <section className="card-manga overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#E6EAF2] bg-[#FAF9F5] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="w-1.5 h-4 rounded-full bg-[#2575FC]" />
-              <h2 className="text-sm font-bold text-[#1E243B]">章节制片台账</h2>
-              <span className="text-xs text-[#5C647D] font-mono">
-                ({readyChapters.length}/{chapters.length} 已就绪)
-              </span>
-            </div>
-            <Link
-              to={`/projects/${projectId}/director`}
-              className="text-xs font-semibold text-[#2575FC] hover:underline"
-            >
-              进入剧本导演台 →
-            </Link>
-          </div>
-
-          <div className="divide-y divide-[#EDF0F7]">
-            {displayedChapters.map((ch) => (
-              <div
-                key={ch.chapterId}
-                className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[#FAF9F5] transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="px-2 py-0.5 rounded bg-[#F1F3F8] border border-[#D9DFEC] text-[11px] font-mono font-bold text-[#1E243B] shrink-0">
-                    CH.{String(ch.index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="text-sm font-medium text-[#1E243B] truncate">{ch.title}</span>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <StatusBadge status={ch.status} />
-                  <Link
-                    to={`/projects/${projectId}/director`}
-                    className="text-xs font-semibold text-[#5C647D] hover:text-[#2575FC] transition-colors"
-                  >
-                    导演 →
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {chapters.length > 10 && (
-            <button
-              onClick={() => setShowAllChapters((v) => !v)}
-              className="w-full py-2.5 text-xs font-semibold text-[#2575FC] bg-[#FAF9F5] hover:bg-[#EBF3FF] border-t border-[#E6EAF2] flex items-center justify-center gap-1 cursor-pointer transition-colors"
-            >
-              {showAllChapters ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> 收起其余章节
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> 展开全部 {chapters.length} 章
-                </>
-              )}
-            </button>
-          )}
-        </section>
-      )}
-    </div>
-  )
-}
-
-function ChapterProgressRow({ progress, onCancel }: { progress: ChapterProgress; onCancel: (id: string) => void }) {
-  const statusIcon = () => {
-    switch (progress.status) {
-      case 'completed':
-        return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-      case 'running':
-        return <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
-      case 'retry_scheduled':
-        return <Loader2 className="w-3.5 h-3.5 text-sky-600 animate-spin" />
-      case 'failed':
-        return <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-      case 'cancelled':
-        return <XCircle className="w-3.5 h-3.5 text-slate-400" />
-      case 'queued':
-        return <Clock className="w-3.5 h-3.5 text-[#5C647D]" />
-    }
-  }
-
-  return (
-    <div className="flex items-center gap-2 px-3.5 py-1.5 text-xs border-b border-[#EDF0F7] last:border-0 hover:bg-[#FAF9F5]">
-      {statusIcon()}
-      <span className="font-mono font-bold w-12 shrink-0 text-[#1E243B]">Ch{progress.chapterIndex + 1}</span>
-      <span className="text-[#5C647D] flex-1 truncate">
-        {progress.stage}
-        {progress.message ? `: ${progress.message}` : ''}
-      </span>
-      {(progress.status === 'running' || progress.status === 'retry_scheduled') && (
-        <button
-          onClick={() => onCancel(progress.chapterId)}
-          className="text-rose-600 hover:text-rose-800 shrink-0 cursor-pointer"
-          title="取消该章"
-        >
-          <XCircle className="w-3.5 h-3.5" />
-        </button>
-      )}
+      <ChapterStoryboardSection
+        projectId={projectId!}
+        chapters={chapters}
+        displayedChapters={displayedChapters}
+        readyChapterCount={readyChapters.length}
+        failedChapters={failedChapters}
+        showAllChapters={showAllChapters}
+        onToggleShowAll={() => setShowAllChapters((v) => !v)}
+        resettingFailed={resetFailedMutation.isPending}
+        onResetFailed={() => resetFailedMutation.mutate()}
+      />
     </div>
   )
 }

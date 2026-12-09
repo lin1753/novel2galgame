@@ -22,6 +22,8 @@ import { errorSummary } from "../task-queue/error-format.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECTS_TS = path.resolve(HERE, "../routes/projects.ts");
+const PROJECT_CHAPTERS_TS = path.resolve(HERE, "../routes/project-chapters.ts");
+const PROJECT_BIBLE_TS = path.resolve(HERE, "../routes/project-bible.ts");
 const TASK_QUEUE_TS = path.resolve(HERE, "../task-queue/task-queue.ts");
 
 describe("errorSummary helper 单元行为", () => {
@@ -95,14 +97,16 @@ describe("错误截断模式扫描门(W4 验收 4)", () => {
   const ERROR_SLICE =
     /(\b(?:err|errMsg|msg|full|message|lastError|error)\w*\.slice\(\s*0\s*,\s*\d+\s*\))|(String\([^)]*\)\.slice\(\s*0\s*,\s*\d+\s*\))|(\.slice\(\s*0\s*,\s*\d{3,}\s*\))/gi;
 
-  it("projects.ts 不含错误消息截断模式", () => {
-    const src = fs.readFileSync(PROJECTS_TS, "utf-8");
-    const hits = src.match(new RegExp(ERROR_SLICE.source, "gi")) ?? [];
-    expect(hits, `projects.ts 中残留错误截断: ${hits.join(", ")}`).toEqual([]);
+  it("projects.ts 及拆分子路由不含错误消息截断模式", () => {
+    for (const file of [PROJECTS_TS, PROJECT_CHAPTERS_TS, PROJECT_BIBLE_TS]) {
+      const src = fs.readFileSync(file, "utf-8");
+      const hits = src.match(new RegExp(ERROR_SLICE.source, "gi")) ?? [];
+      expect(hits, `${path.basename(file)} 中残留错误截断: ${hits.join(", ")}`).toEqual([]);
+    }
   });
 
-  it("projects.ts 中 SSE/DB 错误路径使用 errorSummary helper", () => {
-    const src = fs.readFileSync(PROJECTS_TS, "utf-8");
+  it("project-chapters.ts 中 SSE/DB 错误路径使用 errorSummary helper", () => {
+    const src = fs.readFileSync(PROJECT_CHAPTERS_TS, "utf-8");
     expect(src).toContain('import { errorSummary } from "../task-queue/error-format.js"');
     // queue .then else 分支 SSE 摘要失败路径（legacy invoke 分支已于 Stage 4 移除）
     expect(src).toContain("const summary = errorSummary(full);");

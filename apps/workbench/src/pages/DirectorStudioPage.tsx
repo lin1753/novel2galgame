@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Stethoscope,
   BookOpen,
-  X,
 } from 'lucide-react'
 import type { VNScript, VNStep } from '@novel2gal/core'
 import { sceneService } from '@/services/scenes'
@@ -23,6 +22,16 @@ import { useAutoExport } from '@/hooks/useAutoExport'
 import { ScenePreview } from '@/components/editor/ScenePreview'
 import { StepTimeline } from '@/components/editor/StepTimeline'
 import { PropertiesPanel } from '@/components/editor/PropertiesPanel'
+import { SourceCompareDrawer } from '@/components/director/SourceCompareDrawer'
+import { DiagnosticDrawer, type DiagnosticTab } from '@/components/director/DiagnosticDrawer'
+import {
+  applyStepUpdate,
+  applyStepReplace,
+  insertStepAfter,
+  removeStepAt,
+  reorderStep,
+  normalizeStepsForSave,
+} from '@/components/director/step-editor-ops'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { queryKeys } from '@/lib/queryKeys'
 import { toast } from '@/store/toastStore'
@@ -45,7 +54,7 @@ export function DirectorStudioPage() {
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(paramSceneId ?? null)
   const [diagnosticOpen, setDiagnosticOpen] = useState(false)
   const [showSourcePanel, setShowSourcePanel] = useState(false)
-  const [diagTab, setDiagTab] = useState<'fidelity' | 'narrative' | 'attribution'>('fidelity')
+  const [diagTab, setDiagTab] = useState<DiagnosticTab>('fidelity')
   const { data: configV2 } = useQuery({
     queryKey: queryKeys.configV2,
     queryFn: configService.getV2,
@@ -151,8 +160,7 @@ export function DirectorStudioPage() {
 
   const updateStep = useCallback(
     (index: number, updates: Partial<VNStep>) => {
-      const newSteps = [...steps]
-      newSteps[index] = { ...newSteps[index], ...updates } as VNStep
+      const newSteps = applyStepUpdate(steps, index, updates)
       setSteps(newSteps)
       pushHistory(newSteps)
     },
@@ -161,8 +169,7 @@ export function DirectorStudioPage() {
 
   const replaceStep = useCallback(
     (index: number, nextStep: VNStep) => {
-      const newSteps = [...steps]
-      newSteps[index] = nextStep
+      const newSteps = applyStepReplace(steps, index, nextStep)
       setSteps(newSteps)
       pushHistory(newSteps)
     },
@@ -171,19 +178,9 @@ export function DirectorStudioPage() {
 
   const addStep = useCallback(
     (afterIndex: number) => {
-      const newStep: VNStep = {
-        stepId: `step_editor_${Date.now()}`,
-        type: 'narration',
-        order: afterIndex + 1,
-        text: '',
-      } as VNStep
-      const newSteps = [...steps]
-      newSteps.splice(afterIndex + 1, 0, newStep)
-      for (let i = 0; i < newSteps.length; i++) {
-        newSteps[i] = { ...newSteps[i]!, order: i } as VNStep
-      }
+      const { steps: newSteps, nextSelectedIndex } = insertStepAfter(steps, afterIndex)
       setSteps(newSteps)
-      setSelectedIndex(afterIndex + 1)
+      setSelectedIndex(nextSelectedIndex)
       pushHistory(newSteps)
     },
     [steps, pushHistory],
@@ -191,12 +188,9 @@ export function DirectorStudioPage() {
 
   const deleteStep = useCallback(
     (index: number) => {
-      const newSteps = steps.filter((_, i) => i !== index)
-      for (let i = 0; i < newSteps.length; i++) {
-        newSteps[i] = { ...newSteps[i]!, order: i } as VNStep
-      }
+      const { steps: newSteps, nextSelectedIndex } = removeStepAt(steps, index)
       setSteps(newSteps)
-      setSelectedIndex(Math.max(0, Math.min(index, newSteps.length - 1)))
+      setSelectedIndex(nextSelectedIndex)
       pushHistory(newSteps)
     },
     [steps, pushHistory],
@@ -204,32 +198,21 @@ export function DirectorStudioPage() {
 
   const moveStep = useCallback(
     (fromIndex: number, toIndex: number) => {
-      const newSteps = [...steps]
-      const [moved] = newSteps.splice(fromIndex, 1)
-      newSteps.splice(toIndex, 0, moved)
-      for (let i = 0; i < newSteps.length; i++) {
-        newSteps[i] = { ...newSteps[i]!, order: i } as VNStep
-      }
+      const { steps: newSteps, nextSelectedIndex } = reorderStep(steps, fromIndex, toIndex)
       setSteps(newSteps)
-      setSelectedIndex(toIndex)
+      setSelectedIndex(nextSelectedIndex)
       pushHistory(newSteps)
     },
     [steps, pushHistory],
   )
 
   const saveMutation = useMutation({
-    mutationFn: () => {
-      const normalizedSteps = steps.map((s: any) =>
-        Array.isArray(s?.sourceUnitIds)
-          ? { ...s, sourceUnitIds: s.sourceUnitIds.map((id: unknown) => String(id)) }
-          : s,
-      )
-      return sceneService.updateScript(projectId!, selectedSceneId!, {
+    mutationFn: () =>
+      sceneService.updateScript(projectId!, selectedSceneId!, {
         ...script,
         sceneId: selectedSceneId!,
-        steps: normalizedSteps,
-      } as VNScript)
-    },
+        steps: normalizeStepsForSave(steps),
+      } as VNScript),
     onSuccess: () => {
       setIsDirty(false)
       qc.invalidateQueries({ queryKey: queryKeys.script(projectId, selectedSceneId) })
@@ -463,153 +446,23 @@ export function DirectorStudioPage() {
 
         {/* Source Text Comparison Overlay Drawer */}
         {showSourcePanel && (
-          <div className="absolute right-0 top-0 bottom-0 w-80 lg:w-96 bg-card border-l border-border shadow-2xl z-30 flex flex-col">
-            <div className="px-3 py-2 border-b border-border flex items-center justify-between">
-              <span className="text-xs font-semibold text-deep-purple flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-                原文单元对照 ({narrativeResult?.units.length ?? 0})
-              </span>
-              <button
-                onClick={() => setShowSourcePanel(false)}
-                aria-label="关闭原文对照抽屉"
-                title="关闭"
-                className="p-1 rounded hover:bg-muted cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
-              {(!narrativeResult || narrativeResult.units.length === 0) && (
-                <p className="text-muted-foreground text-center py-6">暂无原文解析单元</p>
-              )}
-              {narrativeResult?.units.map((u) => {
-                const rawIds: unknown[] = (steps[selectedIndex] as any)?.sourceUnitIds ?? []
-                const activeIds = rawIds.map((id) => String(id))
-                const isHit = activeIds.includes(u.unitId) || activeIds.includes(String(u.order))
-                return (
-                  <div
-                    key={u.unitId}
-                    className={`p-2 rounded-xl border transition-colors ${
-                      isHit
-                        ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-sm'
-                        : 'bg-muted/30 border-border/60 text-muted-foreground'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[10px] mb-1">
-                      <span className="font-mono">{u.unitId}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/80 text-deep-purple">{u.type}</span>
-                    </div>
-                    <p className="leading-relaxed">{u.originalText}</p>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          <SourceCompareDrawer
+            units={narrativeResult?.units}
+            activeStep={steps[selectedIndex]}
+            onClose={() => setShowSourcePanel(false)}
+          />
         )}
 
         {/* Collapsible Diagnostic Drawer */}
         {diagnosticOpen && (
-          <div className="absolute right-0 top-0 bottom-0 w-80 lg:w-96 bg-card border-l border-border shadow-2xl z-40 flex flex-col">
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-              <span className="text-sm font-semibold text-deep-purple">高级算法诊断</span>
-              <button
-                onClick={() => setDiagnosticOpen(false)}
-                aria-label="关闭算法诊断抽屉"
-                title="关闭"
-                className="p-1 rounded-lg hover:bg-muted cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex border-b border-border px-2">
-              {(['fidelity', 'narrative', 'attribution'] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setDiagTab(t)}
-                  className={`px-3 py-2 text-xs border-b-2 transition-colors ${
-                    diagTab === t
-                      ? 'border-primary text-deep-purple font-semibold'
-                      : 'border-transparent text-muted-foreground'
-                  }`}
-                >
-                  {t === 'fidelity' ? '忠实度审查' : t === 'narrative' ? '叙事解析' : '角色归因'}
-                </button>
-              ))}
-            </div>
-            <div className="flex-1 overflow-auto p-3 space-y-3 text-xs">
-              {diagTab === 'fidelity' && (
-                <div className="space-y-2">
-                  {fidelityReport ? (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
-                          <div className="text-[10px] text-muted-foreground">忠实度审核状态</div>
-                          <div className={`text-sm font-semibold ${fidelityReport.passed ? 'text-emerald-700' : 'text-rose-700'}`}>
-                            {fidelityReport.passed ? '通过' : '未通过'}
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-muted/60 border border-border">
-                          <div className="text-[10px] text-muted-foreground">最高严重度 / 问题数</div>
-                          <div className="text-sm font-semibold text-deep-purple">
-                            {fidelityReport.severity} / {fidelityReport.issues?.length ?? 0} 项
-                          </div>
-                        </div>
-                      </div>
-                      {fidelityReport.issues && fidelityReport.issues.length > 0 && (
-                        <ul className="space-y-1 text-[11px]">
-                          {fidelityReport.issues.slice(0, 6).map((iss, idx) => (
-                            <li key={idx} className="p-2 rounded-lg bg-rose-50/70 border border-rose-200 text-rose-900">
-                              <span className="font-semibold">[{iss.severity}]</span> {iss.message}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-muted-foreground">当前场景暂无忠实度报告</p>
-                  )}
-                  <details className="rounded-xl border border-border bg-muted/30 p-2">
-                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
-                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
-                      {JSON.stringify(fidelityReport ?? { hint: '暂无忠实度报告' }, null, 2)}
-                    </pre>
-                  </details>
-                </div>
-              )}
-
-              {diagTab === 'narrative' && (
-                <div className="space-y-2">
-                  <div className="p-2.5 rounded-xl bg-muted/60 border border-border flex items-center justify-between">
-                    <span className="text-muted-foreground">本章叙事单元总数</span>
-                    <span className="font-semibold text-deep-purple">{narrativeResult?.units.length ?? 0}</span>
-                  </div>
-                  <details className="rounded-xl border border-border bg-muted/30 p-2">
-                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
-                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
-                      {JSON.stringify(narrativeResult ?? { hint: '暂无叙事解析数据' }, null, 2)}
-                    </pre>
-                  </details>
-                </div>
-              )}
-
-              {diagTab === 'attribution' && (
-                <div className="space-y-2">
-                  <div className="p-2.5 rounded-xl bg-muted/60 border border-border flex items-center justify-between">
-                    <span className="text-muted-foreground">本章角色数 / 归因单元</span>
-                    <span className="font-semibold text-deep-purple">
-                      {(attributionResult as any)?.characters?.length ?? 0} 角色 / {attributionResult?.units.length ?? 0} 单元
-                    </span>
-                  </div>
-                  <details className="rounded-xl border border-border bg-muted/30 p-2">
-                    <summary className="cursor-pointer font-medium text-deep-purple">展开原始 JSON 详情</summary>
-                    <pre className="mt-2 font-mono whitespace-pre-wrap break-words text-[11px]">
-                      {JSON.stringify(attributionResult ?? { hint: '暂无归因数据' }, null, 2)}
-                    </pre>
-                  </details>
-                </div>
-              )}
-            </div>
-          </div>
+          <DiagnosticDrawer
+            diagTab={diagTab}
+            onTabChange={setDiagTab}
+            fidelityReport={fidelityReport}
+            narrativeResult={narrativeResult}
+            attributionResult={attributionResult}
+            onClose={() => setDiagnosticOpen(false)}
+          />
         )}
       </div>
     </div>

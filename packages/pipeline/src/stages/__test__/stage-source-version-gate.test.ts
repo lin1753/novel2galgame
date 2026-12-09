@@ -23,7 +23,8 @@ import { sha256Hex, stableStringify } from "../stage-cache.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT_PATH = path.resolve(HERE, "stage-source-hashes.json");
 const STAGES_FILE = path.resolve(HERE, "../chapter-stages.ts");
-const RUNNER_FILE = path.resolve(HERE, "../../runner/chapter-runner.ts");
+const CHAPTER_STEPS_FILE = path.resolve(HERE, "../../runner/chapter-steps.ts");
+const SCENE_STEPS_FILE = path.resolve(HERE, "../../runner/scene-steps.ts");
 
 interface SourceSliceSpec {
   file: string;
@@ -33,30 +34,30 @@ interface SourceSliceSpec {
 const STAGE_SOURCE_SLICES: Record<CacheStageType, SourceSliceSpec[]> = {
   narrative_parsing: [
     { file: STAGES_FILE, marker: "export async function runNarrativeStage(" },
-    { file: RUNNER_FILE, marker: "export async function runNarrativeStep(" },
+    { file: CHAPTER_STEPS_FILE, marker: "export async function runNarrativeStep(" },
   ],
   attribution: [
     { file: STAGES_FILE, marker: "export async function runAttributionStage(" },
-    { file: RUNNER_FILE, marker: "export async function runAttributionStep(" },
+    { file: CHAPTER_STEPS_FILE, marker: "export async function runAttributionStep(" },
   ],
   scene_segmentation: [
     { file: STAGES_FILE, marker: "export async function runSegmentationStage(" },
     { file: STAGES_FILE, marker: "export function runSceneFixup(" },
-    { file: RUNNER_FILE, marker: "export async function runSegmentationStep(" },
+    { file: CHAPTER_STEPS_FILE, marker: "export async function runSegmentationStep(" },
   ],
   vn_mapping: [
     { file: STAGES_FILE, marker: "export async function runVNMappingStage(" },
-    { file: RUNNER_FILE, marker: "export async function runSceneStep(" },
+    { file: SCENE_STEPS_FILE, marker: "export async function runSceneStep(" },
   ],
   fidelity_review: [
     { file: STAGES_FILE, marker: "export async function runFidelityStage(" },
-    { file: RUNNER_FILE, marker: "export async function runSceneStep(" },
+    { file: SCENE_STEPS_FILE, marker: "export async function runSceneStep(" },
   ],
   visual_prompt: [
     { file: STAGES_FILE, marker: "export async function runVisualPromptStage(" },
-    { file: RUNNER_FILE, marker: "export async function runSceneStep(" },
-    { file: RUNNER_FILE, marker: "export async function buildCharacterKnowledge(" },
-    { file: RUNNER_FILE, marker: "export async function commitBibleProposals(" },
+    { file: SCENE_STEPS_FILE, marker: "export async function runSceneStep(" },
+    { file: SCENE_STEPS_FILE, marker: "export async function buildCharacterKnowledge(" },
+    { file: SCENE_STEPS_FILE, marker: "export async function commitBibleProposals(" },
   ],
 };
 

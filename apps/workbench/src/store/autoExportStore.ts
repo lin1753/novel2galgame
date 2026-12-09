@@ -249,6 +249,16 @@ class AutoExportStore {
     this.eventSource = null
   }
 
+  reset() {
+    this.disconnect()
+    this.state = {
+      running: false,
+      chapters: new Map(),
+      logs: [],
+    }
+    this.notify()
+  }
+
   fail(reason: string) {
     this.update((prev) => ({ running: false, logs: [...prev.logs, `Error: ${reason}`].slice(-200) }))
   }
